@@ -1,0 +1,216 @@
+
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { supabase } from "../../lib/supabase";
+
+type Order = {
+  id: number;
+  customer_name: string;
+  total_amount: number;
+  payment_status: string;
+  order_status: string;
+  created_at: string;
+};
+
+type OrderItem = {
+  id: number;
+  order_id: number;
+  product_name: string;
+  quantity: number;
+  price: number;
+};
+
+export default function AccountPage() {
+  const [email, setEmail] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    async function loadAccount() {
+      const { data: { user } } = await supabase.auth.getUser();
+
+      if (!user) {
+        window.location.href = "/login";
+        return;
+      }
+
+      setEmail(user.email || "");
+
+      const { data: profile } = await supabase
+        .from("customer_profiles")
+        .select("full_name")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      setFullName(profile?.full_name || user.user_metadata?.full_name || "");
+
+      const { data: orderData, error } = await supabase
+        .from("orders")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        setMessage("Could not load your orders: " + error.message);
+        setLoading(false);
+        return;
+      }
+
+      const customerOrders = (orderData || []) as Order[];
+      setOrders(customerOrders);
+
+      if (customerOrders.length > 0) {
+        const orderIds = customerOrders.map((order) => order.id);
+
+        const { data: items, error: itemsError } = await supabase
+          .from("order_items")
+          .select("*")
+          .in("order_id", orderIds);
+
+        if (itemsError) {
+          setMessage("Could not load purchased products: " + itemsError.message);
+        } else {
+          setOrderItems((items || []) as OrderItem[]);
+        }
+      }
+
+      setLoading(false);
+    }
+
+    loadAccount();
+  }, []);
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    window.location.href = "/login";
+  }
+
+  if (loading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center">
+        Loading your account...
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-gray-100">
+      <header className="bg-black px-6 py-5 text-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between">
+          <Link href="/" className="text-2xl font-extrabold">
+            MAC <span className="text-orange-500">STORE</span>
+          </Link>
+
+          <button
+            onClick={handleLogout}
+            className="rounded-lg bg-orange-500 px-4 py-2 font-bold"
+          >
+            Logout
+          </button>
+        </div>
+      </header>
+
+      <section className="mx-auto max-w-5xl px-6 py-10">
+        <div className="rounded-xl bg-white p-6 shadow">
+          <h1 className="text-2xl font-extrabold text-black">
+            My Account
+          </h1>
+
+          <p className="mt-4 text-gray-600">
+            Welcome, {fullName || "Customer"}!
+          </p>
+
+          <p className="mt-2 text-gray-600">
+            Email: {email}
+          </p>
+        </div>
+
+        <div className="mt-8 rounded-xl bg-white p-6 shadow">
+          <h2 className="text-xl font-extrabold text-black">
+            My Orders
+          </h2>
+
+          {message && (
+            <p className="mt-4 text-red-600">{message}</p>
+          )}
+
+          {orders.length === 0 ? (
+            <div className="py-10 text-center">
+              <p className="text-gray-600">
+                You haven't placed any orders yet.
+              </p>
+
+              <Link
+                href="/products"
+                className="mt-5 inline-block rounded-lg bg-orange-500 px-6 py-3 font-bold text-white"
+              >
+                Start Shopping
+              </Link>
+            </div>
+          ) : (
+            <div className="mt-6 space-y-6">
+              {orders.map((order) => (
+                <div
+                  key={order.id}
+                  className="rounded-lg border p-5"
+                >
+                  <div className="flex flex-wrap justify-between gap-3">
+                    <p className="font-bold text-black">
+                      Order #{order.id}
+                    </p>
+
+                    <p className="text-sm text-gray-500">
+                      {new Date(order.created_at).toLocaleDateString()}
+                    </p>
+                  </div>
+
+                  <p className="mt-3 font-bold text-orange-600">
+                    Total: GH₵{Number(order.total_amount).toFixed(2)}
+                  </p>
+
+                  <p className="mt-2 text-sm text-gray-600">
+                    Payment: {order.payment_status}
+                  </p>
+
+                  <p className="text-sm text-gray-600">
+                    Order status: {order.order_status}
+                  </p>
+
+                  <div className="mt-4 border-t pt-4">
+                    <h3 className="font-bold text-black">
+                      Products purchased
+                    </h3>
+
+                    {orderItems
+                      .filter((item) => item.order_id === order.id)
+                      .map((item) => (
+                        <div
+                          key={item.id}
+                          className="mt-3 flex justify-between gap-3 text-sm text-gray-700"
+                        >
+                          <span>
+                            {item.product_name} × {item.quantity}
+                          </span>
+
+                          <span>
+                            GH₵{(
+                              Number(item.price) * item.quantity
+                            ).toFixed(2)}
+                          </span>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}
