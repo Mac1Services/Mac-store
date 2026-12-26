@@ -67,6 +67,15 @@ export default function CustomerLoginPage() {
           className="w-full rounded-lg border p-3 text-black"
         />
 
+        <div className="text-right">
+          <Link
+            href="/forgot-password"
+            className="text-sm font-bold text-orange-600 hover:underline"
+          >
+            Forgot Password?
+          </Link>
+        </div>
+
         <button
           type="submit"
           disabled={loading}
