@@ -102,8 +102,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     0
   );
 
+  // Delivery fee is charged for every unit ordered.
   const deliveryTotal = items.reduce(
-    (sum, item) => sum + item.product.delivery_fee,
+    (sum, item) =>
+      sum + item.product.delivery_fee * item.quantity,
     0
   );
 
@@ -132,3 +134,4 @@ export function useCart() {
 
   return context;
 }
+
