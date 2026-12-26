@@ -27,6 +27,7 @@ export default function RegisterPage() {
       email,
       password,
       options: {
+        emailRedirectTo: "https://mac-store-seven.vercel.app/account",
         data: {
           full_name: fullName,
         },
