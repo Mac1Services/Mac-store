@@ -10,6 +10,7 @@ type Product = {
   id: number;
   name: string;
   price: number;
+  delivery_fee: number;
   category: string | null;
   image_url: string | null;
   stock: number;
@@ -41,14 +42,23 @@ export default function Home() {
     async function loadProducts() {
       const { data, error } = await supabase
         .from("products")
-        .select("id, name, price, category, image_url, stock")
+        .select("id, name, price, delivery_fee, category, image_url, stock")
         .eq("is_published", true)
         .order("created_at", { ascending: false });
 
       if (error) {
         console.error("Product loading error:", error.message);
       } else {
-        setProducts(data || []);
+        const formattedProducts: Product[] = (data || []).map(
+          (product) => ({
+            ...product,
+            price: Number(product.price),
+            delivery_fee: Number(product.delivery_fee ?? 0),
+            stock: product.stock ?? 0,
+          })
+        );
+
+        setProducts(formattedProducts);
       }
 
       setLoading(false);
@@ -195,7 +205,11 @@ export default function Home() {
                   </h3>
 
                   <p className="mt-3 text-xl font-extrabold text-orange-600">
-                    GH₵{Number(product.price).toLocaleString()}
+                    GH₵{product.price.toLocaleString()}
+                  </p>
+
+                  <p className="mt-1 text-sm font-semibold text-gray-600">
+                    Delivery: GH₵{product.delivery_fee.toLocaleString()}
                   </p>
 
                   {product.stock > 0 ? (
@@ -204,7 +218,8 @@ export default function Home() {
                         addToCart({
                           id: product.id,
                           name: product.name,
-                          price: Number(product.price),
+                          price: product.price,
+                          delivery_fee: product.delivery_fee,
                           category: product.category || "General",
                           emoji: "🛍️",
                         })

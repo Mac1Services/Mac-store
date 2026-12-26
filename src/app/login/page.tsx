@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, type FormEvent } from "react";
@@ -27,7 +26,11 @@ export default function CustomerLoginPage() {
       return;
     }
 
-    window.location.href = "/account";
+    const params = new URLSearchParams(window.location.search);
+    const next = params.get("next");
+
+    window.location.href =
+      next && next.startsWith("/") ? next : "/account";
   }
 
   return (

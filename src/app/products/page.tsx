@@ -11,6 +11,7 @@ type Product = {
   name: string;
   description: string | null;
   price: number;
+  delivery_fee: number;
   category: string | null;
   image_url: string | null;
   stock: number;
@@ -49,6 +50,7 @@ export default function ProductsPage() {
           name: product.name,
           description: product.description,
           price: Number(product.price),
+          delivery_fee: Number(product.delivery_fee ?? 0),
           category: product.category,
           image_url: product.image_url,
           stock: product.stock ?? 0,
@@ -66,7 +68,6 @@ export default function ProductsPage() {
   return (
     <main className="min-h-screen bg-gray-100 p-6">
       <div className="mx-auto max-w-6xl">
-
         <div className="mb-8 flex items-center justify-between gap-4">
           <h1 className="text-2xl font-bold text-black sm:text-3xl">
             MAC STORE PRODUCTS
@@ -136,6 +137,10 @@ export default function ProductsPage() {
                 GH₵{product.price.toLocaleString()}
               </p>
 
+              <p className="mb-3 text-sm font-semibold text-gray-700">
+                Delivery: GH₵{product.delivery_fee.toLocaleString()}
+              </p>
+
               {product.stock > 0 ? (
                 <button
                   onClick={() =>
@@ -143,6 +148,7 @@ export default function ProductsPage() {
                       id: product.id,
                       name: product.name,
                       price: product.price,
+                      delivery_fee: product.delivery_fee,
                       category: product.category || "General",
                       emoji: product.emoji,
                     })
@@ -162,7 +168,6 @@ export default function ProductsPage() {
             </div>
           ))}
         </div>
-
       </div>
     </main>
   );

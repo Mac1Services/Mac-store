@@ -13,6 +13,7 @@ export type CartProduct = {
   id: number;
   name: string;
   price: number;
+  delivery_fee: number;
   category: string;
   emoji: string;
 };
@@ -28,6 +29,7 @@ type CartContextType = {
   removeFromCart: (id: number) => void;
   updateQuantity: (id: number, quantity: number) => void;
   total: number;
+  deliveryTotal: number;
 };
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -37,9 +39,20 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const saved = localStorage.getItem("mac-store-cart");
+
     if (saved) {
       try {
-        setItems(JSON.parse(saved));
+        const parsed = JSON.parse(saved);
+
+        setItems(
+          parsed.map((item: CartItem) => ({
+            ...item,
+            product: {
+              ...item.product,
+              delivery_fee: Number(item.product.delivery_fee ?? 0),
+            },
+          }))
+        );
       } catch {
         localStorage.removeItem("mac-store-cart");
       }
@@ -89,9 +102,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
     0
   );
 
+  const deliveryTotal = items.reduce(
+    (sum, item) => sum + item.product.delivery_fee,
+    0
+  );
+
   return (
     <CartContext.Provider
-      value={{ items, addToCart, removeFromCart, updateQuantity, total }}
+      value={{
+        items,
+        addToCart,
+        removeFromCart,
+        updateQuantity,
+        total,
+        deliveryTotal,
+      }}
     >
       {children}
     </CartContext.Provider>
