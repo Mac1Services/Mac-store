@@ -45,6 +45,15 @@ type OrderItem = {
   price: number;
 };
 
+type Review = {
+  id: number;
+  product_id: number;
+  user_id: string;
+  rating: number;
+  comment: string;
+  created_at: string;
+};
+
 export default function AdminPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -74,6 +83,15 @@ export default function AdminPage() {
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [orderMessage, setOrderMessage] = useState("");
+
+  // CUSTOMER REVIEWS
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [reviewMessage, setReviewMessage] = useState("");
+  const [deletingReviewId, setDeletingReviewId] =
+    useState<number | null>(null);
+  const [reviewProductNames, setReviewProductNames] =
+    useState<Record<number, string>>({});
 
   useEffect(() => {
     const urls = images.map((file) => URL.createObjectURL(file));
@@ -112,6 +130,7 @@ export default function AdminPage() {
     if (loggedIn) {
       loadOrders();
       loadProducts();
+      loadReviews();
     }
   }, [loggedIn]);
 
@@ -214,6 +233,73 @@ export default function AdminPage() {
     }
 
     setOrdersLoading(false);
+  }
+
+  // LOAD CUSTOMER REVIEWS
+  async function loadReviews() {
+    setReviewsLoading(true);
+    setReviewMessage("");
+
+    const { data, error } = await supabase
+      .from("product_reviews")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setReviewMessage(error.message);
+      setReviewsLoading(false);
+      return;
+    }
+
+    const loadedReviews = (data || []) as Review[];
+    setReviews(loadedReviews);
+
+    const { data: productData, error: productError } = await supabase
+      .from("products")
+      .select("id, name");
+
+    if (productError) {
+      setReviewMessage(productError.message);
+    } else {
+      const names: Record<number, string> = {};
+
+      (productData || []).forEach((product) => {
+        names[Number(product.id)] = product.name;
+      });
+
+      setReviewProductNames(names);
+    }
+
+    setReviewsLoading(false);
+  }
+
+  // DELETE CUSTOMER REVIEW
+  async function deleteReview(review: Review) {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this customer review?"
+    );
+
+    if (!confirmed) return;
+
+    setDeletingReviewId(review.id);
+    setReviewMessage("");
+
+    const { error } = await supabase
+      .from("product_reviews")
+      .delete()
+      .eq("id", review.id);
+
+    if (error) {
+      setReviewMessage(error.message);
+    } else {
+      setReviews((current) =>
+        current.filter((item) => item.id !== review.id)
+      );
+
+      setReviewMessage("Review deleted successfully.");
+    }
+
+    setDeletingReviewId(null);
   }
 
   async function handleLogin(e: FormEvent<HTMLFormElement>) {
@@ -337,10 +423,14 @@ export default function AdminPage() {
 
   async function handleLogout() {
     await supabase.auth.signOut();
+
     setLoggedIn(false);
     setOrders([]);
     setOrderItems([]);
     setProducts([]);
+    setReviews([]);
+    setReviewProductNames({});
+
     setMessage("You have logged out.");
   }
 
@@ -452,7 +542,6 @@ export default function AdminPage() {
               className="w-full rounded-lg border p-3 text-black"
             />
 
-            {/* CATEGORY DROPDOWN */}
             <label className="block font-semibold text-black">
               Product Category
             </label>
@@ -715,7 +804,8 @@ export default function AdminPage() {
                       <strong>Phone:</strong> {order.phone}
                     </p>
                     <p>
-                      <strong>Delivery address:</strong> {order.delivery_address}
+                      <strong>Delivery address:</strong>{" "}
+                      {order.delivery_address}
                     </p>
                     <p>
                       <strong>Payment method:</strong> {order.payment_method}
@@ -798,6 +888,82 @@ export default function AdminPage() {
                 </div>
               );
             })}
+          </div>
+        </div>
+
+        {/* CUSTOMER REVIEW MANAGEMENT */}
+        <div className="rounded-xl bg-white p-8 shadow">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h2 className="text-2xl font-bold text-black">
+              Customer Reviews
+            </h2>
+
+            <button
+              onClick={loadReviews}
+              disabled={reviewsLoading}
+              className="rounded-lg bg-orange-500 px-5 py-3 font-bold text-white disabled:opacity-50"
+            >
+              {reviewsLoading ? "Loading..." : "Refresh Reviews"}
+            </button>
+          </div>
+
+          {reviewMessage && (
+            <p className="my-4 rounded-lg bg-gray-100 p-3 text-sm text-black">
+              {reviewMessage}
+            </p>
+          )}
+
+          {reviewsLoading && (
+            <p className="mt-5 text-black">
+              Loading customer reviews...
+            </p>
+          )}
+
+          {!reviewsLoading && reviews.length === 0 && (
+            <p className="mt-5 text-gray-600">
+              No customer reviews found.
+            </p>
+          )}
+
+          <div className="mt-6 space-y-4">
+            {reviews.map((review) => (
+              <div
+                key={review.id}
+                className="rounded-xl border border-gray-300 p-5"
+              >
+                <h3 className="font-bold text-black">
+                  {reviewProductNames[review.product_id] ||
+                    `Product #${review.product_id}`}
+                </h3>
+
+                <p className="mt-2 text-yellow-500">
+                  {"★".repeat(review.rating)}
+                  {"☆".repeat(5 - review.rating)}
+                </p>
+
+                <p className="mt-2 whitespace-pre-wrap text-black">
+                  {review.comment}
+                </p>
+
+                <p className="mt-3 break-all text-sm text-gray-500">
+                  Customer ID: {review.user_id}
+                </p>
+
+                <p className="text-sm text-gray-500">
+                  {new Date(review.created_at).toLocaleString()}
+                </p>
+
+                <button
+                  onClick={() => deleteReview(review)}
+                  disabled={deletingReviewId === review.id}
+                  className="mt-4 rounded-lg bg-red-600 px-5 py-3 font-bold text-white disabled:opacity-50"
+                >
+                  {deletingReviewId === review.id
+                    ? "Deleting..."
+                    : "Delete Review"}
+                </button>
+              </div>
+            ))}
           </div>
         </div>
 

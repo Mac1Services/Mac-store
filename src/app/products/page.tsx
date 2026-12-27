@@ -72,17 +72,6 @@ export default function ProductsPage() {
     );
   }
 
-  function changeImage(productId: number, direction: number, total: number) {
-    setImageIndexes((current) => {
-      const currentIndex = current[productId] || 0;
-
-      return {
-        ...current,
-        [productId]: (currentIndex + direction + total) % total,
-      };
-    });
-  }
-
   return (
     <main className="min-h-screen bg-gray-50 px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-7xl">
@@ -125,8 +114,8 @@ export default function ProductsPage() {
               product.image_urls?.length
                 ? product.image_urls
                 : product.image_url
-                ? [product.image_url]
-                : [];
+                  ? [product.image_url]
+                  : [];
 
             const currentIndex = imageIndexes[product.id] || 0;
 
@@ -137,7 +126,7 @@ export default function ProductsPage() {
               >
 
                 <Link
-                  href={`/product/${product.id}`}
+                  href={`/products/${product.id}`}
                   className="block"
                   aria-label={`View details for ${product.name}`}
                 >
