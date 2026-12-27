@@ -32,7 +32,9 @@ export default function AccountPage() {
 
   useEffect(() => {
     async function loadAccount() {
-      const { data: { user } } = await supabase.auth.getUser();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
 
       if (!user) {
         window.location.href = "/login";
@@ -47,7 +49,9 @@ export default function AccountPage() {
         .eq("user_id", user.id)
         .maybeSingle();
 
-      setFullName(profile?.full_name || user.user_metadata?.full_name || "");
+      setFullName(
+        profile?.full_name || user.user_metadata?.full_name || ""
+      );
 
       const { data: orderData, error } = await supabase
         .from("orders")
@@ -73,7 +77,9 @@ export default function AccountPage() {
           .in("order_id", orderIds);
 
         if (itemsError) {
-          setMessage("Could not load purchased products: " + itemsError.message);
+          setMessage(
+            "Could not load purchased products: " + itemsError.message
+          );
         } else {
           setOrderItems((items || []) as OrderItem[]);
         }
@@ -170,7 +176,8 @@ export default function AccountPage() {
                   </div>
 
                   <p className="mt-3 font-bold text-orange-600">
-                    Total: GH₵{Number(order.total_amount).toFixed(2)}
+                    Total: GH₵
+                    {Number(order.total_amount).toFixed(2)}
                   </p>
 
                   <p className="mt-2 text-sm text-gray-600">
@@ -198,7 +205,8 @@ export default function AccountPage() {
                           </span>
 
                           <span>
-                            GH₵{(
+                            GH₵
+                            {(
                               Number(item.price) * item.quantity
                             ).toFixed(2)}
                           </span>
@@ -209,6 +217,32 @@ export default function AccountPage() {
               ))}
             </div>
           )}
+        </div>
+
+        {/* HELP AND SUPPORT */}
+        <div className="mt-8 rounded-xl bg-white p-6 shadow">
+          <h2 className="text-xl font-extrabold text-black">
+            Help & Support
+          </h2>
+
+          <p className="mt-3 text-gray-600">
+            Need assistance with your account, an order, payment
+            or delivery? Our support team is ready to help.
+          </p>
+
+          <a
+            href="https://wa.me/8613230664041?text=Hello%20MAC%20STORE%2C%20I%20need%20help%20with%20my%20account%20or%20order."
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-5 inline-flex items-center gap-3 rounded-lg bg-green-600 px-6 py-3 font-bold text-white transition hover:bg-green-700"
+          >
+            <span className="text-xl">☏</span>
+            Chat with us on WhatsApp
+          </a>
+
+          <p className="mt-3 text-sm text-gray-500">
+            WhatsApp Support: +86 132 3066 4041
+          </p>
         </div>
       </section>
     </main>
