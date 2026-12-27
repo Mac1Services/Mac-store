@@ -11,6 +11,8 @@ type Order = {
   total_amount: number;
   payment_status: string;
   order_status: string;
+  payment_method: string;
+  payment_reference: string | null;
   created_at: string;
 };
 
@@ -29,71 +31,187 @@ export default function AccountPage() {
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [payingOrderId, setPayingOrderId] = useState<number | null>(null);
+  const [paymentPhone, setPaymentPhone] = useState("");
+  const [provider, setProvider] = useState("mtn");
+  const [paymentReference, setPaymentReference] = useState("");
+  const [paymentMessage, setPaymentMessage] = useState("");
+  const [paymentLoading, setPaymentLoading] = useState(false);
 
-  useEffect(() => {
-    async function loadAccount() {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+  async function loadAccount() {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
 
-      if (!user) {
-        window.location.href = "/login";
-        return;
-      }
-
-      setEmail(user.email || "");
-
-      const { data: profile } = await supabase
-        .from("customer_profiles")
-        .select("full_name")
-        .eq("user_id", user.id)
-        .maybeSingle();
-
-      setFullName(
-        profile?.full_name || user.user_metadata?.full_name || ""
-      );
-
-      const { data: orderData, error } = await supabase
-        .from("orders")
-        .select("*")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false });
-
-      if (error) {
-        setMessage("Could not load your orders: " + error.message);
-        setLoading(false);
-        return;
-      }
-
-      const customerOrders = (orderData || []) as Order[];
-      setOrders(customerOrders);
-
-      if (customerOrders.length > 0) {
-        const orderIds = customerOrders.map((order) => order.id);
-
-        const { data: items, error: itemsError } = await supabase
-          .from("order_items")
-          .select("*")
-          .in("order_id", orderIds);
-
-        if (itemsError) {
-          setMessage(
-            "Could not load purchased products: " + itemsError.message
-          );
-        } else {
-          setOrderItems((items || []) as OrderItem[]);
-        }
-      }
-
-      setLoading(false);
+    if (!user) {
+      window.location.href = "/login";
+      return;
     }
 
+    setEmail(user.email || "");
+
+    const { data: profile } = await supabase
+      .from("customer_profiles")
+      .select("full_name")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    setFullName(
+      profile?.full_name || user.user_metadata?.full_name || ""
+    );
+
+    const { data: orderData, error } = await supabase
+      .from("orders")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setMessage("Could not load your orders: " + error.message);
+      setLoading(false);
+      return;
+    }
+
+    const customerOrders = (orderData || []) as Order[];
+    setOrders(customerOrders);
+
+    if (customerOrders.length > 0) {
+      const orderIds = customerOrders.map((order) => order.id);
+
+      const { data: items, error: itemsError } = await supabase
+        .from("order_items")
+        .select("*")
+        .in("order_id", orderIds);
+
+      if (itemsError) {
+        setMessage(
+          "Could not load purchased products: " + itemsError.message
+        );
+      } else {
+        setOrderItems((items || []) as OrderItem[]);
+      }
+    }
+
+    setLoading(false);
+  }
+
+  useEffect(() => {
     loadAccount();
   }, []);
 
   async function handleLogout() {
     await supabase.auth.signOut();
     window.location.href = "/login";
+  }
+
+  async function handleRetryPayment(order: Order) {
+    setPaymentLoading(true);
+    setPaymentMessage("");
+
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session?.access_token) {
+        setPaymentMessage("Please log in again.");
+        return;
+      }
+
+      const response = await fetch("/api/paystack", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          orderId: order.id,
+          phone: paymentPhone,
+          provider,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        setPaymentMessage(
+          result.error || "Unable to start payment."
+        );
+        return;
+      }
+
+      if (result.type === "card") {
+        if (!result.authorization_url) {
+          setPaymentMessage("Paystack did not return a payment link.");
+          return;
+        }
+
+        window.location.href = result.authorization_url;
+        return;
+      }
+
+      if (result.type === "momo") {
+        setPaymentReference(result.reference);
+        setPaymentMessage(
+          result.displayText ||
+          "Please check your phone and approve the payment."
+        );
+      } else {
+        setPaymentMessage("Unexpected payment response.");
+      }
+    } catch (error) {
+      console.error("Retry payment error:", error);
+      setPaymentMessage("Something went wrong. Please try again.");
+    } finally {
+      setPaymentLoading(false);
+    }
+  }
+
+  async function handleVerifyPayment() {
+    if (!paymentReference) return;
+
+    setPaymentLoading(true);
+    setPaymentMessage("");
+
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session?.access_token) {
+        setPaymentMessage("Please log in again.");
+        return;
+      }
+
+      const response = await fetch("/api/paystack/verify", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          reference: paymentReference,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (response.ok && result.success) {
+        setPaymentMessage("Payment successful! Refreshing your orders...");
+        window.location.reload();
+        return;
+      }
+
+      setPaymentMessage(
+        result.error || result.message ||
+        "Payment is not confirmed yet. Please try checking again."
+      );
+    } catch (error) {
+      console.error("Payment verification error:", error);
+      setPaymentMessage("Could not verify payment. Please try again.");
+    } finally {
+      setPaymentLoading(false);
+    }
   }
 
   if (loading) {
@@ -213,13 +331,92 @@ export default function AccountPage() {
                         </div>
                       ))}
                   </div>
+
+                  {order.payment_status === "pending" &&
+                    ["momo", "card"].includes(order.payment_method) && (
+                    <div className="mt-5 border-t pt-5">
+                      <h3 className="font-bold text-black">
+                        Complete Your Payment
+                      </h3>
+
+                      {!paymentReference || payingOrderId !== order.id ? (
+                        <>
+                          {order.payment_method === "momo" && (
+                            <div className="mt-3 space-y-3">
+                              <label className="block text-sm font-medium text-gray-700">
+                                Mobile Money Network
+                              </label>
+
+                              <select
+                                value={provider}
+                                onChange={(e) => setProvider(e.target.value)}
+                                className="w-full rounded-lg border p-3 text-black"
+                              >
+                                <option value="mtn">MTN</option>
+                                <option value="vod">Telecel</option>
+                                <option value="atl">AirtelTigo</option>
+                              </select>
+
+                              <label className="block text-sm font-medium text-gray-700">
+                                Mobile Money Phone Number
+                              </label>
+
+                              <input
+                                type="tel"
+                                value={paymentPhone}
+                                onChange={(e) => setPaymentPhone(e.target.value)}
+                                placeholder="Enter your MoMo number"
+                                className="w-full rounded-lg border p-3 text-black"
+                              />
+                            </div>
+                          )}
+
+                          <button
+                            onClick={() => {
+                              setPayingOrderId(order.id);
+                              handleRetryPayment(order);
+                            }}
+                            disabled={
+                              paymentLoading ||
+                              (order.payment_method === "momo" &&
+                                !/^\+?[0-9]{10,15}$/.test(paymentPhone.trim()))
+                            }
+                            className="mt-4 rounded-lg bg-orange-500 px-6 py-3 font-bold text-white disabled:opacity-50"
+                          >
+                            {paymentLoading ? "Starting payment..." : "Retry Payment"}
+                          </button>
+                        </>
+                      ) : (
+                        <div className="mt-3">
+                          <p className="text-sm text-gray-700">
+                            {paymentMessage}
+                          </p>
+
+                          <button
+                            onClick={handleVerifyPayment}
+                            disabled={paymentLoading}
+                            className="mt-4 rounded-lg bg-green-600 px-6 py-3 font-bold text-white disabled:opacity-50"
+                          >
+                            {paymentLoading
+                              ? "Checking..."
+                              : "I've Approved — Check Payment"}
+                          </button>
+                        </div>
+                      )}
+
+                      {payingOrderId === order.id && paymentMessage && (
+                        <p className="mt-3 text-sm text-red-600">
+                          {paymentMessage}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
           )}
         </div>
 
-        {/* HELP AND SUPPORT */}
         <div className="mt-8 rounded-xl bg-white p-6 shadow">
           <h2 className="text-xl font-extrabold text-black">
             Help & Support
