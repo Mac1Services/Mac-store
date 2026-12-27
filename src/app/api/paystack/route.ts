@@ -49,14 +49,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data: order, error: orderError } = await supabaseAdmin
-      .from("orders")
-      .select(
-        "id, user_id, total_amount, payment_method, payment_status, payment_reference"
-      )
-      .eq("id", orderId)
-      .eq("user_id", user.id)
-      .single();
+    const { data: order, error: orderError } =
+      await supabaseAdmin
+        .from("orders")
+        .select(
+          "id, user_id, total_amount, payment_method, payment_status, payment_reference"
+        )
+        .eq("id", orderId)
+        .eq("user_id", user.id)
+        .single();
+
+    console.error("Order lookup error:", orderError);
 
     if (orderError || !order) {
       return NextResponse.json(
@@ -81,12 +84,17 @@ export async function POST(request: NextRequest) {
 
     if (order.payment_reference) {
       return NextResponse.json(
-        { error: "A payment has already been started for this order." },
+        {
+          error:
+            "A payment has already been started for this order.",
+        },
         { status: 409 }
       );
     }
 
-    const amount = Math.round(Number(order.total_amount) * 100);
+    const amount = Math.round(
+      Number(order.total_amount) * 100
+    );
 
     if (!Number.isSafeInteger(amount) || amount <= 0) {
       return NextResponse.json(
@@ -112,9 +120,12 @@ export async function POST(request: NextRequest) {
         .single();
 
     if (updateError || !updatedOrder) {
+      console.error("Order update error:", updateError);
+
       return NextResponse.json(
         {
-          error: "Unable to prepare payment. Please try again.",
+          error:
+            "Unable to prepare payment. Please try again.",
         },
         { status: 409 }
       );
@@ -124,7 +135,8 @@ export async function POST(request: NextRequest) {
     let payload: Record<string, unknown>;
 
     if (order.payment_method === "card") {
-      endpoint = "https://api.paystack.co/transaction/initialize";
+      endpoint =
+        "https://api.paystack.co/transaction/initialize";
 
       payload = {
         email: user.email,
@@ -153,7 +165,8 @@ export async function POST(request: NextRequest) {
 
         return NextResponse.json(
           {
-            error: "Enter a valid Mobile Money phone number.",
+            error:
+              "Enter a valid Mobile Money phone number.",
           },
           { status: 400 }
         );
@@ -168,7 +181,8 @@ export async function POST(request: NextRequest) {
 
         return NextResponse.json(
           {
-            error: "Select a valid Mobile Money network.",
+            error:
+              "Select a valid Mobile Money network.",
           },
           { status: 400 }
         );
@@ -204,7 +218,11 @@ export async function POST(request: NextRequest) {
 
     const result = await paystackResponse.json();
 
-    if (!paystackResponse.ok || !result.status || !result.data) {
+    if (
+      !paystackResponse.ok ||
+      !result.status ||
+      !result.data
+    ) {
       await supabaseAdmin
         .from("orders")
         .update({ payment_reference: null })
@@ -213,7 +231,9 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json(
         {
-          error: result.message || "Paystack could not start payment.",
+          error:
+            result.message ||
+            "Paystack could not start payment.",
         },
         { status: 502 }
       );
@@ -249,7 +269,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(
       {
-        error: "Something went wrong while starting payment.",
+        error:
+          "Something went wrong while starting payment.",
       },
       { status: 500 }
     );
