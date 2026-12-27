@@ -197,11 +197,14 @@ export default function Home() {
         </div>
       </section>
 
-      {/* SHOPPING BENEFITS */}
+      {/* CLICKABLE SHOPPING BENEFITS */}
       <section className="border-b border-gray-100 bg-gray-50">
         <div className="mx-auto grid max-w-7xl gap-6 px-6 py-8 sm:grid-cols-3">
 
-          <div className="flex items-center gap-4">
+          <Link
+            href="/products"
+            className="flex items-center gap-4 rounded-xl p-4 transition hover:bg-white hover:shadow-md"
+          >
             <span className="text-3xl">🛒</span>
             <div>
               <h3 className="font-bold">Easy Shopping</h3>
@@ -209,9 +212,12 @@ export default function Home() {
                 Shop from anywhere.
               </p>
             </div>
-          </div>
+          </Link>
 
-          <div className="flex items-center gap-4">
+          <Link
+            href="/cart"
+            className="flex items-center gap-4 rounded-xl p-4 transition hover:bg-white hover:shadow-md"
+          >
             <span className="text-3xl">💳</span>
             <div>
               <h3 className="font-bold">Simple Checkout</h3>
@@ -219,9 +225,12 @@ export default function Home() {
                 Convenient ordering.
               </p>
             </div>
-          </div>
+          </Link>
 
-          <div className="flex items-center gap-4">
+          <Link
+            href="/account"
+            className="flex items-center gap-4 rounded-xl p-4 transition hover:bg-white hover:shadow-md"
+          >
             <span className="text-3xl">📦</span>
             <div>
               <h3 className="font-bold">Order Tracking</h3>
@@ -229,7 +238,7 @@ export default function Home() {
                 Access your account and orders.
               </p>
             </div>
-          </div>
+          </Link>
 
         </div>
       </section>
