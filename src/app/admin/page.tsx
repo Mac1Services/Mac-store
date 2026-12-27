@@ -1,7 +1,19 @@
+
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "../../lib/supabase";
+
+type Product = {
+  id: number;
+  name: string;
+  price: number;
+  category: string;
+  stock: number;
+  delivery_fee: number;
+  is_published: boolean;
+  image_url: string | null;
+};
 
 type Order = {
   id: number;
@@ -39,6 +51,11 @@ export default function AdminPage() {
   const [deliveryFee, setDeliveryFee] = useState("");
   const [image, setImage] = useState<File | null>(null);
 
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [productMessage, setProductMessage] = useState("");
+  const [updatingProductId, setUpdatingProductId] = useState<number | null>(null);
+
   const [orders, setOrders] = useState<Order[]>([]);
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -46,7 +63,9 @@ export default function AdminPage() {
 
   useEffect(() => {
     async function checkAdmin() {
-      const { data: { user } } = await supabase.auth.getUser();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
 
       if (!user) {
         setChecking(false);
@@ -69,8 +88,72 @@ export default function AdminPage() {
   useEffect(() => {
     if (loggedIn) {
       loadOrders();
+      loadProducts();
     }
   }, [loggedIn]);
+
+  async function loadProducts() {
+    setProductsLoading(true);
+    setProductMessage("");
+
+    const { data, error } = await supabase
+      .from("products")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setProductMessage(error.message);
+    } else {
+      setProducts((data || []) as Product[]);
+    }
+
+    setProductsLoading(false);
+  }
+
+  async function toggleProductPublication(product: Product) {
+    const newStatus = !product.is_published;
+
+    const confirmed = window.confirm(
+      newStatus
+        ? `Publish "${product.name}" on the store?`
+        : `Unpublish "${product.name}" from the store?`
+    );
+
+    if (!confirmed) return;
+
+    setUpdatingProductId(product.id);
+    setProductMessage("");
+
+    const { data, error } = await supabase
+      .from("products")
+      .update({ is_published: newStatus })
+      .eq("id", product.id)
+      .select("id");
+
+    if (error) {
+      setProductMessage(`Update failed: ${error.message}`);
+    } else if (!data || data.length === 0) {
+      setProductMessage(
+        "Product was not updated. Please check administrator permissions."
+      );
+    } else {
+      setProducts((current) =>
+        current.map((item) =>
+          item.id === product.id
+            ? { ...item, is_published: newStatus }
+            : item
+        )
+      );
+
+      setProductMessage(
+        `${product.name} ${
+          newStatus ? "published" : "unpublished"
+        } successfully.`
+      );
+    }
+
+    setUpdatingProductId(null);
+  }
 
   async function loadOrders() {
     setOrdersLoading(true);
@@ -149,7 +232,7 @@ export default function AdminPage() {
     setMessage("");
 
     try {
-      let imageUrl = null;
+      let imageUrl: string | null = null;
 
       if (image) {
         const fileExt = image.name.split(".").pop();
@@ -190,6 +273,8 @@ export default function AdminPage() {
       setStock("");
       setDeliveryFee("");
       setImage(null);
+
+      await loadProducts();
     } catch (error: unknown) {
       setMessage(
         error instanceof Error ? error.message : "Something went wrong."
@@ -225,6 +310,7 @@ export default function AdminPage() {
     setLoggedIn(false);
     setOrders([]);
     setOrderItems([]);
+    setProducts([]);
     setMessage("You have logged out.");
   }
 
@@ -303,7 +389,7 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {/* PRODUCT MANAGEMENT */}
+        {/* PRODUCT PUBLISHING */}
         <div className="rounded-xl bg-white p-8 shadow">
           <h2 className="mb-6 text-xl font-bold text-black">
             Add and Publish Product
@@ -394,6 +480,87 @@ export default function AdminPage() {
               {message}
             </p>
           )}
+        </div>
+
+        {/* PRODUCT MANAGEMENT */}
+        <div className="rounded-xl bg-white p-8 shadow">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h2 className="text-2xl font-bold text-black">
+              Product Management
+            </h2>
+
+            <button
+              onClick={loadProducts}
+              disabled={productsLoading}
+              className="rounded-lg bg-orange-500 px-5 py-3 font-bold text-white"
+            >
+              {productsLoading ? "Loading..." : "Refresh Products"}
+            </button>
+          </div>
+
+          {productMessage && (
+            <p className="my-4 rounded-lg bg-gray-100 p-3 text-sm text-black">
+              {productMessage}
+            </p>
+          )}
+
+          {productsLoading && (
+            <p className="mt-5 text-black">Loading products...</p>
+          )}
+
+          {!productsLoading && products.length === 0 && (
+            <p className="mt-5 text-gray-600">No products found.</p>
+          )}
+
+          <div className="mt-6 space-y-4">
+            {products.map((product) => (
+              <div
+                key={product.id}
+                className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-gray-300 p-4"
+              >
+                <div className="flex items-center gap-4">
+                  {product.image_url && (
+                    <img
+                      src={product.image_url}
+                      alt={product.name}
+                      className="h-20 w-20 rounded-lg object-cover"
+                    />
+                  )}
+
+                  <div className="text-black">
+                    <h3 className="font-bold">{product.name}</h3>
+                    <p>Product ID: {product.id}</p>
+                    <p>Price: GH₵{Number(product.price).toFixed(2)}</p>
+                    <p>Category: {product.category}</p>
+                    <p>Stock: {product.stock}</p>
+                    <p>
+                      Delivery fee: GH₵
+                      {Number(product.delivery_fee).toFixed(2)}
+                    </p>
+                    <p>
+                      Status: {product.is_published ? "Published" : "Unpublished"}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => toggleProductPublication(product)}
+                  disabled={updatingProductId === product.id}
+                  className={`rounded-lg px-5 py-3 font-bold text-white disabled:opacity-50 ${
+                    product.is_published
+                      ? "bg-red-600"
+                      : "bg-green-600"
+                  }`}
+                >
+                  {updatingProductId === product.id
+                    ? "Updating..."
+                    : product.is_published
+                    ? "Unpublish Product"
+                    : "Publish Product"}
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
 
         {/* ORDER MANAGEMENT */}

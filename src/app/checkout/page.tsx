@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
@@ -18,6 +19,7 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState("");
   const [loading, setLoading] = useState(false);
   const [checkingLogin, setCheckingLogin] = useState(true);
+  const [customerEmail, setCustomerEmail] = useState("");
   const [message, setMessage] = useState("");
   const [orderId, setOrderId] = useState<number | null>(null);
 
@@ -25,12 +27,17 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     async function checkLogin() {
-      const { data } = await supabase.auth.getUser();
+      const { data, error } = await supabase.auth.getUser();
 
-      if (!data.user) {
+      if (error || !data.user) {
         window.location.href = "/login?next=%2Fcheckout";
         return;
       }
+
+      setCustomerEmail(data.user.email ?? "");
+
+      console.log("CHECKOUT PAGE ACCOUNT:", data.user.email);
+      console.log("CHECKOUT PAGE USER ID:", data.user.id);
 
       setCheckingLogin(false);
     }
@@ -57,6 +64,9 @@ export default function CheckoutPage() {
         window.location.href = "/login?next=%2Fcheckout";
         return;
       }
+
+      console.log("CHECKOUT ACCOUNT:", userData.user.email);
+      console.log("CHECKOUT USER ID:", userData.user.id);
 
       const deliveryAddress = [
         `Region: ${region}`,
@@ -91,7 +101,9 @@ export default function CheckoutPage() {
       const newOrderId = Number(data);
 
       if (!Number.isFinite(newOrderId)) {
-        throw new Error("Order was submitted but no order number was returned. Please contact support before trying again.");
+        throw new Error(
+          "Order was submitted but no order number was returned. Please contact support before trying again."
+        );
       }
 
       items.forEach((item) => removeFromCart(item.product.id));
@@ -123,10 +135,13 @@ export default function CheckoutPage() {
   return (
     <main className="min-h-screen bg-gray-100 p-6">
       <div className="mx-auto max-w-2xl rounded-xl bg-white p-6 shadow">
-
         <h1 className="mb-6 text-3xl font-bold text-black">
           MAC STORE CHECKOUT
         </h1>
+
+        <div className="mb-6 rounded-lg bg-orange-50 p-3 text-sm text-black">
+          Logged in as: <strong>{customerEmail}</strong>
+        </div>
 
         {orderId !== null ? (
           <div className="space-y-4 text-center">
@@ -220,7 +235,6 @@ export default function CheckoutPage() {
             </h2>
 
             <form onSubmit={handlePlaceOrder} className="space-y-4">
-
               <div>
                 <label className="mb-1 block font-semibold text-black">
                   Full Name
@@ -371,7 +385,6 @@ export default function CheckoutPage() {
                 Online payments are not yet connected. Orders will remain
                 pending until payment is confirmed.
               </p>
-
             </form>
           </>
         )}
