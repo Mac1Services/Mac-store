@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, type FormEvent } from "react";
@@ -14,16 +15,17 @@ export default function ForgotPasswordPage() {
     setLoading(true);
     setMessage("");
 
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
+    const { error } = await supabase.auth.resetPasswordForEmail(
+      email.trim(),
+      {
+        redirectTo: `${window.location.origin}/reset-password`,
+      }
+    );
 
     if (error) {
       setMessage(error.message);
     } else {
-      setMessage(
-        "If an account exists with this email, a password reset link will be sent. Please check your inbox."
-      );
+      setMessage("Password reset email sent. Please check your inbox.");
     }
 
     setLoading(false);
@@ -40,18 +42,17 @@ export default function ForgotPasswordPage() {
         </h1>
 
         <h2 className="text-xl font-bold text-black">
-          Forgot Your Password?
+          Forgot Password?
         </h2>
 
         <p className="text-gray-600">
-          Enter your registered email address and we will send you a password
-          reset link.
+          Enter your registered email address. We will send you a password reset link.
         </p>
 
         <input
           type="email"
           required
-          placeholder="Your email address"
+          placeholder="Email address"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           className="w-full rounded-lg border p-3 text-black"
@@ -66,7 +67,9 @@ export default function ForgotPasswordPage() {
         </button>
 
         {message && (
-          <p className="text-center text-sm text-gray-700">{message}</p>
+          <p className="text-center text-sm text-gray-700">
+            {message}
+          </p>
         )}
 
         <Link

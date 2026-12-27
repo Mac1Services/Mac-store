@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, type FormEvent } from "react";
@@ -15,27 +16,27 @@ export default function ResetPasswordPage() {
     e.preventDefault();
     setMessage("");
 
-    if (password.length < 8) {
-      setMessage("Your password must be at least 8 characters.");
+    if (password.length < 6) {
+      setMessage("Password must contain at least 6 characters.");
       return;
     }
 
     if (password !== confirmPassword) {
-      setMessage("The passwords do not match.");
+      setMessage("Passwords do not match.");
       return;
     }
 
     setLoading(true);
 
     const { error } = await supabase.auth.updateUser({
-      password,
+      password: password,
     });
 
     if (error) {
       setMessage(error.message);
     } else {
       setSuccess(true);
-      setMessage("Your password has been changed successfully.");
+      setMessage("Your password has been updated successfully!");
     }
 
     setLoading(false);
@@ -52,7 +53,7 @@ export default function ResetPasswordPage() {
         </h1>
 
         <h2 className="text-xl font-bold text-black">
-          Create a New Password
+          Reset Password
         </h2>
 
         <p className="text-gray-600">
@@ -62,8 +63,8 @@ export default function ResetPasswordPage() {
         <input
           type="password"
           required
-          minLength={8}
-          placeholder="New password (at least 8 characters)"
+          minLength={6}
+          placeholder="New password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           className="w-full rounded-lg border p-3 text-black"
@@ -72,7 +73,7 @@ export default function ResetPasswordPage() {
         <input
           type="password"
           required
-          minLength={8}
+          minLength={6}
           placeholder="Confirm new password"
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
@@ -82,9 +83,9 @@ export default function ResetPasswordPage() {
         <button
           type="submit"
           disabled={loading || success}
-          className="w-full rounded-lg bg-orange-500 p-4 font-bold text-white disabled:opacity-50"
+          className="w-full rounded-lg bg-orange-500 p-4 font-bold text-white"
         >
-          {loading ? "Updating..." : "Change Password"}
+          {loading ? "Updating..." : "Update Password"}
         </button>
 
         {message && (

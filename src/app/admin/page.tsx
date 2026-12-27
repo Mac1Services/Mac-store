@@ -4,15 +4,25 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "../../lib/supabase";
 
+const categories = [
+  "Phones & Electronics",
+  "Fashion & Clothing",
+  "Shoes & Bags",
+  "Home & Appliances",
+  "Beauty & Cosmetics",
+  "Accessories",
+];
+
 type Product = {
   id: number;
   name: string;
   price: number;
   category: string;
-  stock: number;
+  stock: string;
   delivery_fee: number;
   is_published: boolean;
   image_url: string | null;
+  image_urls: string[] | null;
 };
 
 type Order = {
@@ -49,17 +59,30 @@ export default function AdminPage() {
   const [category, setCategory] = useState("");
   const [stock, setStock] = useState("");
   const [deliveryFee, setDeliveryFee] = useState("");
-  const [image, setImage] = useState<File | null>(null);
+
+  const [images, setImages] = useState<File[]>([]);
+  const [imagePreviews, setImagePreviews] = useState<string[]>([]);
+  const [fileInputKey, setFileInputKey] = useState(0);
 
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(false);
   const [productMessage, setProductMessage] = useState("");
-  const [updatingProductId, setUpdatingProductId] = useState<number | null>(null);
+  const [updatingProductId, setUpdatingProductId] =
+    useState<number | null>(null);
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [orderMessage, setOrderMessage] = useState("");
+
+  useEffect(() => {
+    const urls = images.map((file) => URL.createObjectURL(file));
+    setImagePreviews(urls);
+
+    return () => {
+      urls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [images]);
 
   useEffect(() => {
     async function checkAdmin() {
@@ -226,21 +249,26 @@ export default function AdminPage() {
     setLoading(false);
   }
 
+  function removeSelectedImage(index: number) {
+    setImages((current) => current.filter((_, i) => i !== index));
+  }
+
   async function handlePublish(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setLoading(true);
     setMessage("");
 
     try {
-      let imageUrl: string | null = null;
+      const imageUrls: string[] = [];
 
-      if (image) {
-        const fileExt = image.name.split(".").pop();
-        const fileName = `${Date.now()}.${fileExt}`;
+      for (let i = 0; i < images.length; i++) {
+        const file = images[i];
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
+        const fileName = `${Date.now()}-${i}-${safeName}`;
 
         const { error: uploadError } = await supabase.storage
           .from("products-images")
-          .upload(fileName, image);
+          .upload(fileName, file);
 
         if (uploadError) throw uploadError;
 
@@ -248,7 +276,7 @@ export default function AdminPage() {
           .from("products-images")
           .getPublicUrl(fileName);
 
-        imageUrl = data.publicUrl;
+        imageUrls.push(data.publicUrl);
       }
 
       const { error } = await supabase.from("products").insert({
@@ -256,9 +284,10 @@ export default function AdminPage() {
         description,
         price: Number(price),
         category,
-        stock: Number(stock),
+        stock: stock.trim(),
         delivery_fee: Number(deliveryFee),
-        image_url: imageUrl,
+        image_url: imageUrls[0] || null,
+        image_urls: imageUrls,
         is_published: true,
       });
 
@@ -272,7 +301,8 @@ export default function AdminPage() {
       setCategory("");
       setStock("");
       setDeliveryFee("");
-      setImage(null);
+      setImages([]);
+      setFileInputKey((current) => current + 1);
 
       await loadProducts();
     } catch (error: unknown) {
@@ -422,19 +452,30 @@ export default function AdminPage() {
               className="w-full rounded-lg border p-3 text-black"
             />
 
-            <input
+            {/* CATEGORY DROPDOWN */}
+            <label className="block font-semibold text-black">
+              Product Category
+            </label>
+
+            <select
               required
-              placeholder="Category"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="w-full rounded-lg border p-3 text-black"
-            />
+              className="w-full rounded-lg border bg-white p-3 text-black"
+            >
+              <option value="">Select Product Category</option>
+
+              {categories.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
 
             <input
               required
-              type="number"
-              min="0"
-              placeholder="Stock quantity"
+              type="text"
+              placeholder="Stock (e.g. 25 pieces, Available, S, M, L)"
               value={stock}
               onChange={(e) => setStock(e.target.value)}
               className="w-full rounded-lg border p-3 text-black"
@@ -456,20 +497,56 @@ export default function AdminPage() {
             />
 
             <label className="block font-semibold text-black">
-              Product image
+              Product images (you can select multiple)
             </label>
 
             <input
+              key={fileInputKey}
               type="file"
               accept="image/*"
-              onChange={(e) => setImage(e.target.files?.[0] || null)}
+              multiple
+              onChange={(e) => {
+                const selected = Array.from(e.target.files || []);
+                setImages((current) => [...current, ...selected]);
+              }}
               className="w-full rounded-lg border p-3 text-black"
             />
 
+            {images.length > 0 && (
+              <div>
+                <p className="mb-3 font-semibold text-black">
+                  Selected images: {images.length}
+                </p>
+
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                  {imagePreviews.map((preview, index) => (
+                    <div
+                      key={`${images[index].name}-${index}`}
+                      className="relative"
+                    >
+                      <img
+                        src={preview}
+                        alt={`Product preview ${index + 1}`}
+                        className="h-32 w-full rounded-lg border object-cover"
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => removeSelectedImage(index)}
+                        className="mt-2 w-full rounded-lg bg-red-600 px-2 py-2 text-sm font-bold text-white"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <button
               type="submit"
-              disabled={loading}
-              className="w-full rounded-lg bg-orange-500 p-4 font-bold text-white"
+              disabled={loading || !category}
+              className="w-full rounded-lg bg-orange-500 p-4 font-bold text-white disabled:opacity-50"
             >
               {loading ? "Publishing..." : "Publish Product"}
             </button>
@@ -513,53 +590,67 @@ export default function AdminPage() {
           )}
 
           <div className="mt-6 space-y-4">
-            {products.map((product) => (
-              <div
-                key={product.id}
-                className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-gray-300 p-4"
-              >
-                <div className="flex items-center gap-4">
-                  {product.image_url && (
-                    <img
-                      src={product.image_url}
-                      alt={product.name}
-                      className="h-20 w-20 rounded-lg object-cover"
-                    />
-                  )}
+            {products.map((product) => {
+              const productImages =
+                product.image_urls?.length
+                  ? product.image_urls
+                  : product.image_url
+                    ? [product.image_url]
+                    : [];
 
-                  <div className="text-black">
-                    <h3 className="font-bold">{product.name}</h3>
-                    <p>Product ID: {product.id}</p>
-                    <p>Price: GH₵{Number(product.price).toFixed(2)}</p>
-                    <p>Category: {product.category}</p>
-                    <p>Stock: {product.stock}</p>
-                    <p>
-                      Delivery fee: GH₵
-                      {Number(product.delivery_fee).toFixed(2)}
-                    </p>
-                    <p>
-                      Status: {product.is_published ? "Published" : "Unpublished"}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => toggleProductPublication(product)}
-                  disabled={updatingProductId === product.id}
-                  className={`rounded-lg px-5 py-3 font-bold text-white disabled:opacity-50 ${
-                    product.is_published
-                      ? "bg-red-600"
-                      : "bg-green-600"
-                  }`}
+              return (
+                <div
+                  key={product.id}
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-gray-300 p-4"
                 >
-                  {updatingProductId === product.id
-                    ? "Updating..."
-                    : product.is_published
-                    ? "Unpublish Product"
-                    : "Publish Product"}
-                </button>
-              </div>
-            ))}
+                  <div className="flex flex-wrap items-center gap-4">
+                    {productImages.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {productImages.map((url, index) => (
+                          <img
+                            key={`${url}-${index}`}
+                            src={url}
+                            alt={`${product.name} image ${index + 1}`}
+                            className="h-20 w-20 rounded-lg object-cover"
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="text-black">
+                      <h3 className="font-bold">{product.name}</h3>
+                      <p>Product ID: {product.id}</p>
+                      <p>Images: {productImages.length}</p>
+                      <p>Price: GH₵{Number(product.price).toFixed(2)}</p>
+                      <p>Category: {product.category}</p>
+                      <p>Stock: {product.stock}</p>
+                      <p>
+                        Delivery fee: GH₵
+                        {Number(product.delivery_fee).toFixed(2)}
+                      </p>
+                      <p>
+                        Status:{" "}
+                        {product.is_published ? "Published" : "Unpublished"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() => toggleProductPublication(product)}
+                    disabled={updatingProductId === product.id}
+                    className={`rounded-lg px-5 py-3 font-bold text-white disabled:opacity-50 ${
+                      product.is_published ? "bg-red-600" : "bg-green-600"
+                    }`}
+                  >
+                    {updatingProductId === product.id
+                      ? "Updating..."
+                      : product.is_published
+                        ? "Unpublish Product"
+                        : "Publish Product"}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -617,10 +708,18 @@ export default function AdminPage() {
                   </div>
 
                   <div className="mt-4 space-y-2 text-black">
-                    <p><strong>Customer:</strong> {order.customer_name}</p>
-                    <p><strong>Phone:</strong> {order.phone}</p>
-                    <p><strong>Delivery address:</strong> {order.delivery_address}</p>
-                    <p><strong>Payment method:</strong> {order.payment_method}</p>
+                    <p>
+                      <strong>Customer:</strong> {order.customer_name}
+                    </p>
+                    <p>
+                      <strong>Phone:</strong> {order.phone}
+                    </p>
+                    <p>
+                      <strong>Delivery address:</strong> {order.delivery_address}
+                    </p>
+                    <p>
+                      <strong>Payment method:</strong> {order.payment_method}
+                    </p>
                     <p>
                       <strong>Total:</strong> GH₵
                       {Number(order.total_amount).toFixed(2)}
