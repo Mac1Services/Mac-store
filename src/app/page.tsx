@@ -46,10 +46,58 @@ export default function Home() {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [loading, setLoading] = useState(true);
 
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
   const cartCount = items.reduce(
     (sum, item) => sum + item.quantity,
     0
   );
+
+  useEffect(() => {
+    let mounted = true;
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) {
+        setUserEmail(session?.user.email ?? null);
+        setAuthLoading(false);
+      }
+    });
+
+    async function loadSession() {
+      const { data, error } = await supabase.auth.getSession();
+
+      if (mounted) {
+        if (error) {
+          console.error("Session loading error:", error.message);
+        }
+
+        setUserEmail(data.session?.user.email ?? null);
+        setAuthLoading(false);
+      }
+    }
+
+    loadSession();
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  async function handleLogout() {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      alert("Logout failed: " + error.message);
+      return;
+    }
+
+    setUserEmail(null);
+    window.location.href = "/";
+  }
 
   useEffect(() => {
     async function loadProducts() {
@@ -112,8 +160,37 @@ export default function Home() {
           <nav className="flex flex-wrap items-center gap-4 text-sm font-semibold sm:gap-6">
             <Link href="/" className="hover:text-orange-500">Home</Link>
             <Link href="/products" className="hover:text-orange-500">Shop</Link>
-            <Link href="/account" className="hover:text-orange-500">My Account</Link>
-            <Link href="/login" className="hover:text-orange-500">Login</Link>
+
+            {authLoading ? (
+              <span className="text-gray-400">Checking account...</span>
+            ) : userEmail ? (
+              <>
+                <Link href="/account" className="hover:text-orange-500">
+                  My Account
+                </Link>
+
+                <span className="hidden text-xs text-gray-500 md:inline">
+                  {userEmail}
+                </span>
+
+                <button
+                  onClick={handleLogout}
+                  className="font-bold text-red-600 hover:text-red-800"
+                >
+                  Logout
+                </button>
+              </>
+            ) : (
+              <>
+                <Link href="/login" className="hover:text-orange-500">
+                  Login
+                </Link>
+
+                <Link href="/register" className="hover:text-orange-500">
+                  Create Account
+                </Link>
+              </>
+            )}
 
             <Link
               href="/cart"
@@ -153,12 +230,21 @@ export default function Home() {
                 Start Shopping
               </Link>
 
-              <Link
-                href="/register"
-                className="rounded-lg border border-white px-8 py-4 font-bold text-white transition hover:bg-white hover:text-black"
-              >
-                Create Account
-              </Link>
+              {userEmail ? (
+                <Link
+                  href="/account"
+                  className="rounded-lg border border-white px-8 py-4 font-bold text-white transition hover:bg-white hover:text-black"
+                >
+                  My Account
+                </Link>
+              ) : (
+                <Link
+                  href="/register"
+                  className="rounded-lg border border-white px-8 py-4 font-bold text-white transition hover:bg-white hover:text-black"
+                >
+                  Create Account
+                </Link>
+              )}
             </div>
           </div>
 
@@ -410,12 +496,22 @@ export default function Home() {
           Create your MAC STORE account and enjoy convenient
           shopping and access to your orders.
         </p>
-        <Link
-          href="/register"
-          className="mt-7 inline-block rounded-xl bg-black px-9 py-4 font-bold text-white transition hover:bg-white hover:text-black"
-        >
-          Create Your Account
-        </Link>
+
+        {userEmail ? (
+          <Link
+            href="/account"
+            className="mt-7 inline-block rounded-xl bg-black px-9 py-4 font-bold text-white transition hover:bg-white hover:text-black"
+          >
+            Go to My Account
+          </Link>
+        ) : (
+          <Link
+            href="/register"
+            className="mt-7 inline-block rounded-xl bg-black px-9 py-4 font-bold text-white transition hover:bg-white hover:text-black"
+          >
+            Create Your Account
+          </Link>
+        )}
       </section>
 
       <footer className="bg-black px-6 py-12 text-gray-300">
@@ -443,8 +539,22 @@ export default function Home() {
           <div>
             <h3 className="font-bold text-white">Customer Account</h3>
             <div className="mt-4 flex flex-col gap-3 text-sm">
-              <Link href="/login" className="hover:text-orange-500">Login</Link>
-              <Link href="/register" className="hover:text-orange-500">Create Account</Link>
+              {userEmail ? (
+                <>
+                  <span className="text-gray-400">{userEmail}</span>
+                  <button
+                    onClick={handleLogout}
+                    className="text-left hover:text-orange-500"
+                  >
+                    Logout
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link href="/login" className="hover:text-orange-500">Login</Link>
+                  <Link href="/register" className="hover:text-orange-500">Create Account</Link>
+                </>
+              )}
             </div>
           </div>
         </div>
