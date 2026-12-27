@@ -1,10 +1,12 @@
 
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useCart } from "../cart-context";
 import { supabase } from "../../lib/supabase";
+
+type PaymentProvider = "mtn" | "atl" | "vod";
 
 export default function CheckoutPage() {
   const { items, total, deliveryTotal, removeFromCart } = useCart();
@@ -17,13 +19,69 @@ export default function CheckoutPage() {
   const [gpsAddress, setGpsAddress] = useState("");
   const [instructions, setInstructions] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("");
+  const [provider, setProvider] = useState<PaymentProvider | "">("");
+  const [paymentPhone, setPaymentPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [checkingLogin, setCheckingLogin] = useState(true);
   const [customerEmail, setCustomerEmail] = useState("");
   const [message, setMessage] = useState("");
   const [orderId, setOrderId] = useState<number | null>(null);
+  const [paymentReference, setPaymentReference] = useState("");
+  const [paymentComplete, setPaymentComplete] = useState(false);
+  const [isCashOrder, setIsCashOrder] = useState(false);
 
+  const callbackHandled = useRef(false);
   const grandTotal = total + deliveryTotal;
+
+  function clearCart() {
+    items.forEach((item) => removeFromCart(item.product.id));
+  }
+
+  async function verifyPayment(reference: string) {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+
+    if (!session?.access_token) {
+      setMessage("Please log in again to verify your payment.");
+      return;
+    }
+
+    setLoading(true);
+    setMessage("Checking your payment with Paystack...");
+
+    try {
+      const response = await fetch("/api/paystack/verify", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ reference }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        setMessage(
+          result.message ||
+            result.error ||
+            "Payment has not been confirmed yet. Please approve the prompt on your phone and check again."
+        );
+        return;
+      }
+
+      clearCart();
+      setOrderId(Number(result.orderId));
+      setPaymentComplete(true);
+      setMessage("Your payment has been successfully confirmed.");
+      window.history.replaceState({}, "", "/checkout");
+    } catch {
+      setMessage("Unable to check payment. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
     async function checkLogin() {
@@ -35,14 +93,24 @@ export default function CheckoutPage() {
       }
 
       setCustomerEmail(data.user.email ?? "");
-
-      console.log("CHECKOUT PAGE ACCOUNT:", data.user.email);
-      console.log("CHECKOUT PAGE USER ID:", data.user.id);
-
       setCheckingLogin(false);
     }
 
     checkLogin();
+  }, []);
+
+  // Handles customers returning from Paystack card checkout.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const reference = params.get("reference");
+
+    if (reference && !callbackHandled.current) {
+      callbackHandled.current = true;
+      setPaymentReference(reference);
+      verifyPayment(reference);
+    }
+    // This callback is intentionally processed only once on page load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function handlePlaceOrder(e: FormEvent<HTMLFormElement>) {
@@ -53,20 +121,31 @@ export default function CheckoutPage() {
       return;
     }
 
+    if (paymentMethod === "momo") {
+      if (!provider) {
+        setMessage("Please select your Mobile Money network.");
+        return;
+      }
+
+      if (!paymentPhone.trim()) {
+        setMessage("Please enter your Mobile Money phone number.");
+        return;
+      }
+    }
+
     setLoading(true);
     setMessage("");
 
     try {
-      const { data: userData, error: userError } =
-        await supabase.auth.getUser();
+      const {
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession();
 
-      if (userError || !userData.user) {
+      if (sessionError || !session) {
         window.location.href = "/login?next=%2Fcheckout";
         return;
       }
-
-      console.log("CHECKOUT ACCOUNT:", userData.user.email);
-      console.log("CHECKOUT USER ID:", userData.user.id);
 
       const deliveryAddress = [
         `Region: ${region}`,
@@ -94,22 +173,68 @@ export default function CheckoutPage() {
         }
       );
 
-      if (error) {
-        throw error;
-      }
+      if (error) throw error;
 
       const newOrderId = Number(data);
 
-      if (!Number.isFinite(newOrderId)) {
+      if (!Number.isSafeInteger(newOrderId) || newOrderId <= 0) {
+        throw new Error("No valid order number was returned.");
+      }
+
+      setOrderId(newOrderId);
+
+      // Cash orders do not need online payment verification.
+      if (paymentMethod === "cash") {
+        clearCart();
+        setIsCashOrder(true);
+        setPaymentComplete(true);
+        setMessage("Your Cash on Delivery order has been placed.");
+        return;
+      }
+
+      // Start the Paystack payment.
+      const paymentResponse = await fetch("/api/paystack", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          orderId: newOrderId,
+          phone: paymentMethod === "momo" ? paymentPhone : undefined,
+          provider: paymentMethod === "momo" ? provider : undefined,
+        }),
+      });
+
+      const paymentResult = await paymentResponse.json();
+
+      if (!paymentResponse.ok) {
         throw new Error(
-          "Order was submitted but no order number was returned. Please contact support before trying again."
+          paymentResult.error ||
+            "Could not start payment. Please contact support with your order number."
         );
       }
 
-      items.forEach((item) => removeFromCart(item.product.id));
+      setPaymentReference(paymentResult.reference || "");
 
-      setOrderId(newOrderId);
-      setMessage("Your order has been placed successfully!");
+      if (paymentResult.type === "card") {
+        if (!paymentResult.authorization_url) {
+          throw new Error("Paystack did not return a checkout link.");
+        }
+
+        window.location.assign(paymentResult.authorization_url);
+        return;
+      }
+
+      if (paymentResult.type === "momo") {
+        setMessage(
+          paymentResult.displayText ||
+            "A payment request has been sent. Please check your phone and approve it."
+        );
+        return;
+      }
+
+      throw new Error("Unexpected payment response.");
     } catch (error) {
       const errorMessage =
         error instanceof Error
@@ -143,10 +268,10 @@ export default function CheckoutPage() {
           Logged in as: <strong>{customerEmail}</strong>
         </div>
 
-        {orderId !== null ? (
+        {paymentComplete ? (
           <div className="space-y-4 text-center">
             <h2 className="text-2xl font-bold text-green-600">
-              Order Successful!
+              {isCashOrder ? "Order Placed!" : "Payment Successful!"}
             </h2>
 
             <p className="text-black">
@@ -154,7 +279,9 @@ export default function CheckoutPage() {
             </p>
 
             <p className="text-gray-600">
-              Payment status: Pending confirmation.
+              {isCashOrder
+                ? "Payment will be collected when your order is delivered."
+                : "Your payment has been confirmed."}
             </p>
 
             <Link
@@ -171,16 +298,65 @@ export default function CheckoutPage() {
               Continue Shopping
             </Link>
           </div>
+        ) : paymentReference ? (
+          <div className="space-y-4 text-center">
+            <h2 className="text-2xl font-bold text-black">
+              Complete Your Payment
+            </h2>
+
+            <p className="text-black">
+              Order number: #{orderId}
+            </p>
+
+            <p className="rounded-lg bg-orange-50 p-4 text-black">
+              {message}
+            </p>
+
+            <button
+              type="button"
+              onClick={() => verifyPayment(paymentReference)}
+              disabled={loading}
+              className="w-full rounded-lg bg-orange-500 p-4 font-bold text-white disabled:opacity-50"
+            >
+              {loading ? "Checking..." : "I've Approved — Check Payment"}
+            </button>
+
+            <p className="text-sm text-gray-600">
+              Your cart will be cleared only after Paystack confirms payment.
+            </p>
+
+            <Link
+              href="/account"
+              className="block font-bold text-orange-600"
+            >
+              View My Orders
+            </Link>
+          </div>
+        ) : orderId !== null && !paymentComplete ? (
+          <div className="space-y-4 text-center">
+            <h2 className="text-xl font-bold text-black">
+              Order Created
+            </h2>
+            <p className="text-black">
+              Your order number is #{orderId}.
+            </p>
+            <p className="text-gray-600">{message}</p>
+            <p className="text-sm text-gray-600">
+              Your cart has been kept. Please contact support before trying to pay again.
+            </p>
+            <Link
+              href="/account"
+              className="block font-bold text-orange-600"
+            >
+              View My Orders
+            </Link>
+          </div>
         ) : items.length === 0 ? (
           <div>
             <p className="mb-5 text-gray-600">
               Your cart is empty. Please add products before checkout.
             </p>
-
-            <Link
-              href="/products"
-              className="font-bold text-orange-600"
-            >
+            <Link href="/products" className="font-bold text-orange-600">
               Shop Now
             </Link>
           </div>
@@ -199,13 +375,11 @@ export default function CheckoutPage() {
                   <span>
                     {item.product.name} × {item.quantity}
                   </span>
-
                   <span>
                     GH₵
                     {(item.product.price * item.quantity).toLocaleString()}
                   </span>
                 </div>
-
                 <p className="mt-1 text-sm text-gray-600">
                   Delivery: GH₵
                   {item.product.delivery_fee.toLocaleString()}
@@ -218,12 +392,10 @@ export default function CheckoutPage() {
                 <span>Products Subtotal</span>
                 <span>GH₵{total.toLocaleString()}</span>
               </div>
-
               <div className="flex justify-between">
                 <span>Delivery Fees</span>
                 <span>GH₵{deliveryTotal.toLocaleString()}</span>
               </div>
-
               <div className="flex justify-between text-2xl font-bold text-orange-600">
                 <span>Grand Total</span>
                 <span>GH₵{grandTotal.toLocaleString()}</span>
@@ -258,7 +430,7 @@ export default function CheckoutPage() {
                   required
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="Enter your phone number"
+                  placeholder="Enter your delivery phone number"
                   className="w-full rounded-lg border p-3 text-black"
                 />
               </div>
@@ -355,7 +527,10 @@ export default function CheckoutPage() {
                 <select
                   required
                   value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  onChange={(e) => {
+                    setPaymentMethod(e.target.value);
+                    setProvider("");
+                  }}
                   className="w-full rounded-lg border p-3 text-black"
                 >
                   <option value="">Select payment method</option>
@@ -364,6 +539,55 @@ export default function CheckoutPage() {
                   <option value="cash">Cash on Delivery</option>
                 </select>
               </div>
+
+              {paymentMethod === "momo" && (
+                <>
+                  <div>
+                    <label className="mb-1 block font-semibold text-black">
+                      Mobile Money Network
+                    </label>
+                    <select
+                      required
+                      value={provider}
+                      onChange={(e) =>
+                        setProvider(e.target.value as PaymentProvider | "")
+                      }
+                      className="w-full rounded-lg border p-3 text-black"
+                    >
+                      <option value="">Select your network</option>
+                      <option value="mtn">MTN Mobile Money</option>
+                      <option value="vod">Telecel Cash</option>
+                      <option value="atl">AirtelTigo Money</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block font-semibold text-black">
+                      Mobile Money Number
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      value={paymentPhone}
+                      onChange={(e) => setPaymentPhone(e.target.value)}
+                      placeholder="Enter the number registered to MoMo"
+                      className="w-full rounded-lg border p-3 text-black"
+                    />
+                  </div>
+
+                  <p className="rounded-lg bg-orange-50 p-3 text-sm text-black">
+                    You will receive a payment prompt on your phone. Approve
+                    it using your Mobile Money PIN.
+                  </p>
+                </>
+              )}
+
+              {paymentMethod === "card" && (
+                <p className="rounded-lg bg-orange-50 p-3 text-sm text-black">
+                  You will be redirected to Paystack's secure checkout to pay
+                  with Visa or Mastercard.
+                </p>
+              )}
 
               {message && (
                 <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
@@ -377,14 +601,9 @@ export default function CheckoutPage() {
                 className="w-full rounded-lg bg-orange-500 p-4 font-bold text-white hover:bg-orange-600 disabled:opacity-50"
               >
                 {loading
-                  ? "Placing Order..."
-                  : `Place Order – GH₵${grandTotal.toLocaleString()}`}
+                  ? "Processing..."
+                  : `Continue – GH₵${grandTotal.toLocaleString()}`}
               </button>
-
-              <p className="text-center text-xs text-gray-500">
-                Online payments are not yet connected. Orders will remain
-                pending until payment is confirmed.
-              </p>
             </form>
           </>
         )}
