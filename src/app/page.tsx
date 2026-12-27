@@ -148,13 +148,13 @@ export default function Home() {
     <main className="min-h-screen bg-white text-gray-900">
 
       <div className="bg-orange-500 px-4 py-2 text-center text-sm font-semibold text-white">
-        Welcome to MAC STORE — Quality shopping made simple.
+        Welcome to 1688FFR STORE — Quality shopping made simple.
       </div>
 
       <header className="sticky top-0 z-40 border-b border-gray-200 bg-white shadow-sm">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4">
           <Link href="/" className="text-2xl font-black tracking-tight">
-            MAC <span className="text-orange-500">STORE</span>
+            1688FFR <span className="text-orange-500">STORE</span>
           </Link>
 
           <nav className="flex flex-wrap items-center gap-4 text-sm font-semibold sm:gap-6">
@@ -219,7 +219,7 @@ export default function Home() {
             <p className="mt-6 max-w-lg text-base leading-7 text-gray-300 sm:text-lg">
               Discover quality products, great prices and convenient
               shopping. Find what you love and shop with confidence
-              at MAC STORE.
+              at 1688FFR STORE.
             </p>
 
             <div className="mt-9 flex flex-wrap gap-4">
@@ -254,7 +254,7 @@ export default function Home() {
             <div className="relative rounded-3xl border border-white/10 bg-white/5 p-10 text-center shadow-2xl backdrop-blur-sm sm:p-14">
               <p className="text-7xl sm:text-8xl">🛍️</p>
               <h2 className="mt-6 text-3xl font-black text-white">
-                MAC <span className="text-orange-500">STORE</span>
+                1688FFR <span className="text-orange-500">STORE</span>
               </h2>
               <p className="mt-3 text-gray-300">
                 Everything You Need, One Store.
@@ -493,7 +493,7 @@ export default function Home() {
           Ready to Start Shopping?
         </h2>
         <p className="mx-auto mt-4 max-w-xl text-white/90">
-          Create your MAC STORE account and enjoy convenient
+          Create your 1688FFR STORE account and enjoy convenient
           shopping and access to your orders.
         </p>
 
@@ -518,7 +518,7 @@ export default function Home() {
         <div className="mx-auto grid max-w-7xl gap-10 sm:grid-cols-3">
           <div>
             <h2 className="text-2xl font-black text-white">
-              MAC <span className="text-orange-500">STORE</span>
+              1688FFR <span className="text-orange-500">STORE</span>
             </h2>
             <p className="mt-4 max-w-xs text-sm leading-6 text-gray-400">
               Everything You Need, One Store. Your convenient
@@ -560,7 +560,7 @@ export default function Home() {
         </div>
 
         <div className="mx-auto mt-10 max-w-7xl border-t border-gray-800 pt-6 text-center text-sm text-gray-500">
-          © {new Date().getFullYear()} MAC STORE. All rights reserved.
+          © {new Date().getFullYear()} 1688FFR STORE. All rights reserved.
         </div>
       </footer>
     </main>

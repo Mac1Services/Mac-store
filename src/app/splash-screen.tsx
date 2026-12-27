@@ -20,7 +20,7 @@ export default function SplashScreen() {
     <div className="fixed inset-0 z-[9999] flex min-h-screen flex-col items-center justify-center bg-black text-white">
       <div className="text-center">
         <h1 className="text-5xl font-extrabold tracking-wide">
-          MAC <span className="text-orange-500">STORE</span>
+          1688FFR <span className="text-orange-500">STORE</span>
         </h1>
 
         <p className="mt-4 text-lg font-semibold tracking-widest text-gray-200">

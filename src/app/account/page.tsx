@@ -109,7 +109,7 @@ export default function AccountPage() {
       <header className="bg-black px-6 py-5 text-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between">
           <Link href="/" className="text-2xl font-extrabold">
-            MAC <span className="text-orange-500">STORE</span>
+            1688FFR <span className="text-orange-500">STORE</span>
           </Link>
 
           <button
@@ -231,7 +231,7 @@ export default function AccountPage() {
           </p>
 
           <a
-            href="https://wa.me/8613230664041?text=Hello%20MAC%20STORE%2C%20I%20need%20help%20with%20my%20account%20or%20order."
+            href="https://wa.me/8613230664041?text=Hello%201688FFR%20STORE%2C%20I%20need%20help%20with%20my%20account%20or%20order."
             target="_blank"
             rel="noopener noreferrer"
             className="mt-5 inline-flex items-center gap-3 rounded-lg bg-green-600 px-6 py-3 font-bold text-white transition hover:bg-green-700"

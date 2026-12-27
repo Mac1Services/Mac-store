@@ -43,7 +43,7 @@ export default function CustomerLoginPage() {
         className="w-full max-w-md space-y-5 rounded-xl bg-white p-8 shadow"
       >
         <h1 className="text-3xl font-extrabold text-black">
-          MAC <span className="text-orange-500">STORE</span>
+          1688FFR <span className="text-orange-500">STORE</span>
         </h1>
 
         <h2 className="text-xl font-bold text-black">Customer Login</h2>

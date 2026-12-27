@@ -84,7 +84,6 @@ export default function AdminPage() {
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [orderMessage, setOrderMessage] = useState("");
 
-  // CUSTOMER REVIEWS
   const [reviews, setReviews] = useState<Review[]>([]);
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const [reviewMessage, setReviewMessage] = useState("");
@@ -235,7 +234,6 @@ export default function AdminPage() {
     setOrdersLoading(false);
   }
 
-  // LOAD CUSTOMER REVIEWS
   async function loadReviews() {
     setReviewsLoading(true);
     setReviewMessage("");
@@ -273,7 +271,6 @@ export default function AdminPage() {
     setReviewsLoading(false);
   }
 
-  // DELETE CUSTOMER REVIEW
   async function deleteReview(review: Review) {
     const confirmed = window.confirm(
       "Are you sure you want to delete this customer review?"
@@ -450,7 +447,7 @@ export default function AdminPage() {
           className="w-full max-w-md space-y-5 rounded-xl bg-white p-8 shadow"
         >
           <h1 className="text-3xl font-extrabold text-black">
-            MAC <span className="text-orange-500">STORE</span>
+            1688FFR <span className="text-orange-500">STORE</span>
           </h1>
 
           <h2 className="text-xl font-bold text-black">Admin Login</h2>
@@ -497,7 +494,7 @@ export default function AdminPage() {
         <div className="rounded-xl bg-white p-8 shadow">
           <div className="flex items-center justify-between gap-4">
             <h1 className="text-2xl font-extrabold text-black">
-              MAC <span className="text-orange-500">STORE ADMIN</span>
+              1688FFR <span className="text-orange-500">STORE ADMIN</span>
             </h1>
 
             <button

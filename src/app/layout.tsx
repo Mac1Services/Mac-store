@@ -5,9 +5,9 @@ import { CartProvider } from "./cart-context";
 import SplashScreen from "./splash-screen";
 
 export const metadata: Metadata = {
-  title: "MAC STORE | Online Shopping in Ghana",
+  title: "1688FFR STORE | Online Shopping in Ghana",
   description:
-    "Welcome to MAC STORE Ghana. Shop quality and affordable products online. Shop Smart. Shop Easy. Everything You Need, One Store.",
+    "Welcome to 1688FFR STORE Ghana. Shop quality and affordable products online. Shop Smart. Shop Easy. Everything You Need, One Store.",
   verification: {
     google: "8Id9gHwi8qGPoSKK41F9i9a0wn5cJif1R3xfmRYYmpM",
   },

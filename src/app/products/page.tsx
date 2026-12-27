@@ -78,7 +78,7 @@ export default function ProductsPage() {
 
         <div className="mb-8 flex items-center justify-between">
           <h1 className="text-2xl font-bold text-black sm:text-3xl">
-            MAC STORE PRODUCTS
+            1688FFR STORE PRODUCTS
           </h1>
 
           <Link
@@ -244,3 +244,4 @@ export default function ProductsPage() {
     </main>
   );
 }
+

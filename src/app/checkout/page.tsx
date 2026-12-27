@@ -136,7 +136,7 @@ export default function CheckoutPage() {
     <main className="min-h-screen bg-gray-100 p-6">
       <div className="mx-auto max-w-2xl rounded-xl bg-white p-6 shadow">
         <h1 className="mb-6 text-3xl font-bold text-black">
-          MAC STORE CHECKOUT
+          1688FFR STORE CHECKOUT
         </h1>
 
         <div className="mb-6 rounded-lg bg-orange-50 p-3 text-sm text-black">
