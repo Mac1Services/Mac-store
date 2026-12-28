@@ -24,20 +24,40 @@ type OrderItem = {
   price: number;
 };
 
+type CancellationRequest = {
+  id: number;
+  order_id: number;
+  reason: string;
+  status: string;
+  admin_note: string | null;
+  created_at: string;
+};
+
 export default function AccountPage() {
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [orders, setOrders] = useState<Order[]>([]);
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
+  const [cancellationRequests, setCancellationRequests] =
+    useState<CancellationRequest[]>([]);
+
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+
   const [payingOrderId, setPayingOrderId] = useState<number | null>(null);
   const [paymentPhone, setPaymentPhone] = useState("");
   const [provider, setProvider] = useState("mtn");
   const [paymentReference, setPaymentReference] = useState("");
   const [paymentMessage, setPaymentMessage] = useState("");
   const [paymentLoading, setPaymentLoading] = useState(false);
-  const [cancellingOrderId, setCancellingOrderId] = useState<number | null>(null);
+
+  const [cancellingOrderId, setCancellingOrderId] =
+    useState<number | null>(null);
+
+  const [requestOrderId, setRequestOrderId] =
+    useState<number | null>(null);
+  const [cancellationReason, setCancellationReason] = useState("");
+  const [requestSubmitting, setRequestSubmitting] = useState(false);
 
   async function loadAccount() {
     const {
@@ -91,8 +111,26 @@ export default function AccountPage() {
       } else {
         setOrderItems((items || []) as OrderItem[]);
       }
+
+      const { data: requests, error: requestsError } = await supabase
+        .from("order_cancellation_requests")
+        .select("*")
+        .in("order_id", orderIds)
+        .order("created_at", { ascending: false });
+
+      if (requestsError) {
+        setMessage(
+          "Could not load cancellation requests: " +
+          requestsError.message
+        );
+      } else {
+        setCancellationRequests(
+          (requests || []) as CancellationRequest[]
+        );
+      }
     } else {
       setOrderItems([]);
+      setCancellationRequests([]);
     }
 
     setLoading(false);
@@ -142,6 +180,52 @@ export default function AccountPage() {
       setMessage("Something went wrong. Please try again.");
     } finally {
       setCancellingOrderId(null);
+    }
+  }
+
+  async function handleRequestCancellation(orderId: number) {
+    if (cancellationReason.trim().length < 5) {
+      setMessage("Please enter a reason of at least 5 characters.");
+      return;
+    }
+
+    if (cancellationReason.trim().length > 1000) {
+      setMessage("Your reason cannot exceed 1000 characters.");
+      return;
+    }
+
+    setRequestSubmitting(true);
+    setMessage("");
+
+    try {
+      const { error } = await supabase.rpc(
+        "request_order_cancellation",
+        {
+          p_order_id: orderId,
+          p_reason: cancellationReason.trim(),
+        }
+      );
+
+      if (error) {
+        setMessage(
+          "Could not submit cancellation request: " + error.message
+        );
+        return;
+      }
+
+      setCancellationReason("");
+      setRequestOrderId(null);
+
+      await loadAccount();
+
+      setMessage(
+        `Your cancellation request for Order #${orderId} has been submitted successfully.`
+      );
+    } catch (error) {
+      console.error("Cancellation request error:", error);
+      setMessage("Something went wrong. Please try again.");
+    } finally {
+      setRequestSubmitting(false);
     }
   }
 
@@ -301,7 +385,9 @@ export default function AccountPage() {
           </h2>
 
           {message && (
-            <p className="mt-4 text-red-600">{message}</p>
+            <p className="mt-4 rounded-lg bg-orange-50 p-3 text-sm text-orange-800">
+              {message}
+            </p>
           )}
 
           {orders.length === 0 ? (
@@ -319,161 +405,294 @@ export default function AccountPage() {
             </div>
           ) : (
             <div className="mt-6 space-y-6">
-              {orders.map((order) => (
-                <div
-                  key={order.id}
-                  className="rounded-lg border p-5"
-                >
-                  <div className="flex flex-wrap justify-between gap-3">
-                    <p className="font-bold text-black">
-                      Order #{order.id}
+              {orders.map((order) => {
+                const cancellationRequest =
+                  cancellationRequests.find(
+                    (request) => request.order_id === order.id
+                  );
+
+                return (
+                  <div
+                    key={order.id}
+                    className="rounded-lg border p-5"
+                  >
+                    <div className="flex flex-wrap justify-between gap-3">
+                      <p className="font-bold text-black">
+                        Order #{order.id}
+                      </p>
+
+                      <p className="text-sm text-gray-500">
+                        {new Date(order.created_at).toLocaleDateString()}
+                      </p>
+                    </div>
+
+                    <p className="mt-3 font-bold text-orange-600">
+                      Total: GH₵
+                      {Number(order.total_amount).toFixed(2)}
                     </p>
 
-                    <p className="text-sm text-gray-500">
-                      {new Date(order.created_at).toLocaleDateString()}
+                    <p className="mt-2 text-sm text-gray-600">
+                      Payment: {order.payment_status}
                     </p>
-                  </div>
 
-                  <p className="mt-3 font-bold text-orange-600">
-                    Total: GH₵
-                    {Number(order.total_amount).toFixed(2)}
-                  </p>
+                    <p className="text-sm text-gray-600">
+                      Order status: {order.order_status}
+                    </p>
 
-                  <p className="mt-2 text-sm text-gray-600">
-                    Payment: {order.payment_status}
-                  </p>
-
-                  <p className="text-sm text-gray-600">
-                    Order status: {order.order_status}
-                  </p>
-
-                  <div className="mt-4 border-t pt-4">
-                    <h3 className="font-bold text-black">
-                      Products purchased
-                    </h3>
-
-                    {orderItems
-                      .filter((item) => item.order_id === order.id)
-                      .map((item) => (
-                        <div
-                          key={item.id}
-                          className="mt-3 flex justify-between gap-3 text-sm text-gray-700"
-                        >
-                          <span>
-                            {item.product_name} × {item.quantity}
-                          </span>
-
-                          <span>
-                            GH₵
-                            {(
-                              Number(item.price) * item.quantity
-                            ).toFixed(2)}
-                          </span>
-                        </div>
-                      ))}
-                  </div>
-
-                  {order.payment_status === "pending" &&
-                    order.order_status === "pending" &&
-                    !order.payment_reference && (
-                      <div className="mt-5 border-t pt-5">
-                        <button
-                          type="button"
-                          onClick={() => handleCancelOrder(order.id)}
-                          disabled={
-                            cancellingOrderId !== null || paymentLoading
-                          }
-                          className="rounded-lg border border-red-600 px-6 py-3 font-bold text-red-600 transition hover:bg-red-600 hover:text-white disabled:opacity-50"
-                        >
-                          {cancellingOrderId === order.id
-                            ? "Cancelling..."
-                            : "Cancel Order"}
-                        </button>
-                      </div>
-                    )}
-
-                  {order.payment_status === "pending" &&
-                    order.order_status === "pending" &&
-                    ["momo", "card"].includes(order.payment_method) && (
-                    <div className="mt-5 border-t pt-5">
+                    <div className="mt-4 border-t pt-4">
                       <h3 className="font-bold text-black">
-                        Complete Your Payment
+                        Products purchased
                       </h3>
 
-                      {!paymentReference || payingOrderId !== order.id ? (
-                        <>
-                          {order.payment_method === "momo" && (
-                            <div className="mt-3 space-y-3">
-                              <label className="block text-sm font-medium text-gray-700">
-                                Mobile Money Network
-                              </label>
+                      {orderItems
+                        .filter((item) => item.order_id === order.id)
+                        .map((item) => (
+                          <div
+                            key={item.id}
+                            className="mt-3 flex justify-between gap-3 text-sm text-gray-700"
+                          >
+                            <span>
+                              {item.product_name} × {item.quantity}
+                            </span>
 
-                              <select
-                                value={provider}
-                                onChange={(e) => setProvider(e.target.value)}
-                                className="w-full rounded-lg border p-3 text-black"
+                            <span>
+                              GH₵
+                              {(
+                                Number(item.price) * item.quantity
+                              ).toFixed(2)}
+                            </span>
+                          </div>
+                        ))}
+                    </div>
+
+                    {/* Unpaid order cancellation */}
+                    {order.payment_status === "pending" &&
+                      order.order_status === "pending" &&
+                      !order.payment_reference && (
+                        <div className="mt-5 border-t pt-5">
+                          <button
+                            type="button"
+                            onClick={() => handleCancelOrder(order.id)}
+                            disabled={
+                              cancellingOrderId !== null || paymentLoading
+                            }
+                            className="rounded-lg border border-red-600 px-6 py-3 font-bold text-red-600 transition hover:bg-red-600 hover:text-white disabled:opacity-50"
+                          >
+                            {cancellingOrderId === order.id
+                              ? "Cancelling..."
+                              : "Cancel Order"}
+                          </button>
+                        </div>
+                      )}
+
+                    {/* Paid order cancellation request */}
+                    {order.payment_status === "paid" &&
+                      order.order_status === "pending" && (
+                        <div className="mt-5 border-t pt-5">
+                          {cancellationRequest ? (
+                            <div className="rounded-lg border bg-gray-50 p-4">
+                              <h3 className="font-bold text-black">
+                                Cancellation Request
+                              </h3>
+
+                              <p className="mt-2 text-sm text-gray-700">
+                                Request status:{" "}
+                                <span className="font-bold capitalize">
+                                  {cancellationRequest.status}
+                                </span>
+                              </p>
+
+                              <p className="mt-2 text-sm text-gray-700">
+                                Reason: {cancellationRequest.reason}
+                              </p>
+
+                              {cancellationRequest.admin_note && (
+                                <p className="mt-2 text-sm text-gray-700">
+                                  Admin response:{" "}
+                                  {cancellationRequest.admin_note}
+                                </p>
+                              )}
+                            </div>
+                          ) : (
+                            <>
+                              {requestOrderId === order.id ? (
+                                <div>
+                                  <h3 className="font-bold text-black">
+                                    Request Order Cancellation
+                                  </h3>
+
+                                  <p className="mt-2 text-sm text-gray-600">
+                                    Please explain why you want to cancel
+                                    this paid order. Your request will be
+                                    reviewed by our team.
+                                  </p>
+
+                                  <textarea
+                                    value={cancellationReason}
+                                    onChange={(e) =>
+                                      setCancellationReason(e.target.value)
+                                    }
+                                    rows={4}
+                                    maxLength={1000}
+                                    placeholder="Enter your reason for cancellation..."
+                                    className="mt-3 w-full rounded-lg border p-3 text-black"
+                                  />
+
+                                  <p className="mt-1 text-xs text-gray-500">
+                                    {cancellationReason.length}/1000 characters
+                                  </p>
+
+                                  <div className="mt-4 flex flex-wrap gap-3">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleRequestCancellation(order.id)
+                                      }
+                                      disabled={requestSubmitting}
+                                      className="rounded-lg bg-orange-500 px-6 py-3 font-bold text-white disabled:opacity-50"
+                                    >
+                                      {requestSubmitting
+                                        ? "Submitting..."
+                                        : "Submit Request"}
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setRequestOrderId(null);
+                                        setCancellationReason("");
+                                      }}
+                                      disabled={requestSubmitting}
+                                      className="rounded-lg border px-6 py-3 font-bold text-gray-700"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRequestOrderId(order.id);
+                                    setCancellationReason("");
+                                    setMessage("");
+                                  }}
+                                  className="rounded-lg border border-orange-500 px-6 py-3 font-bold text-orange-600 transition hover:bg-orange-500 hover:text-white"
+                                >
+                                  Request Cancellation
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )}
+
+                    {/* Retry payment */}
+                    {order.payment_status === "pending" &&
+                      order.order_status === "pending" &&
+                      ["momo", "card"].includes(order.payment_method) && (
+                        <div className="mt-5 border-t pt-5">
+                          <h3 className="font-bold text-black">
+                            Complete Your Payment
+                          </h3>
+
+                          {!paymentReference ||
+                          payingOrderId !== order.id ? (
+                            <>
+                              {order.payment_method === "momo" && (
+                                <div className="mt-3 space-y-3">
+                                  <label className="block text-sm font-medium text-gray-700">
+                                    Mobile Money Network
+                                  </label>
+
+                                  <select
+                                    value={provider}
+                                    onChange={(e) =>
+                                      setProvider(e.target.value)
+                                    }
+                                    className="w-full rounded-lg border p-3 text-black"
+                                  >
+                                    <option value="mtn">MTN</option>
+                                    <option value="vod">Telecel</option>
+                                    <option value="atl">AirtelTigo</option>
+                                  </select>
+
+                                  <label className="block text-sm font-medium text-gray-700">
+                                    Mobile Money Phone Number
+                                  </label>
+
+                                  <input
+                                    type="tel"
+                                    value={paymentPhone}
+                                    onChange={(e) =>
+                                      setPaymentPhone(e.target.value)
+                                    }
+                                    placeholder="Enter your MoMo number"
+                                    className="w-full rounded-lg border p-3 text-black"
+                                  />
+                                </div>
+                              )}
+
+                              <button
+                                onClick={() => {
+                                  setPayingOrderId(order.id);
+                                  handleRetryPayment(order);
+                                }}
+                                disabled={
+                                  paymentLoading ||
+                                  (order.payment_method === "momo" &&
+                                    !/^\+?[0-9]{10,15}$/.test(
+                                      paymentPhone.trim()
+                                    ))
+                                }
+                                className="mt-4 rounded-lg bg-orange-500 px-6 py-3 font-bold text-white disabled:opacity-50"
                               >
-                                <option value="mtn">MTN</option>
-                                <option value="vod">Telecel</option>
-                                <option value="atl">AirtelTigo</option>
-                              </select>
+                                {paymentLoading
+                                  ? "Starting payment..."
+                                  : "Retry Payment"}
+                              </button>
+                            </>
+                          ) : (
+                            <div className="mt-3">
+                              <p className="text-sm text-gray-700">
+                                {paymentMessage}
+                              </p>
 
-                              <label className="block text-sm font-medium text-gray-700">
-                                Mobile Money Phone Number
-                              </label>
-
-                              <input
-                                type="tel"
-                                value={paymentPhone}
-                                onChange={(e) => setPaymentPhone(e.target.value)}
-                                placeholder="Enter your MoMo number"
-                                className="w-full rounded-lg border p-3 text-black"
-                              />
+                              <button
+                                onClick={handleVerifyPayment}
+                                disabled={paymentLoading}
+                                className="mt-4 rounded-lg bg-green-600 px-6 py-3 font-bold text-white disabled:opacity-50"
+                              >
+                                {paymentLoading
+                                  ? "Checking..."
+                                  : "I've Approved — Check Payment"}
+                              </button>
                             </div>
                           )}
 
-                          <button
-                            onClick={() => {
-                              setPayingOrderId(order.id);
-                              handleRetryPayment(order);
-                            }}
-                            disabled={
-                              paymentLoading ||
-                              (order.payment_method === "momo" &&
-                                !/^\+?[0-9]{10,15}$/.test(paymentPhone.trim()))
-                            }
-                            className="mt-4 rounded-lg bg-orange-500 px-6 py-3 font-bold text-white disabled:opacity-50"
-                          >
-                            {paymentLoading ? "Starting payment..." : "Retry Payment"}
-                          </button>
-                        </>
-                      ) : (
-                        <div className="mt-3">
-                          <p className="text-sm text-gray-700">
-                            {paymentMessage}
-                          </p>
-
-                          <button
-                            onClick={handleVerifyPayment}
-                            disabled={paymentLoading}
-                            className="mt-4 rounded-lg bg-green-600 px-6 py-3 font-bold text-white disabled:opacity-50"
-                          >
-                            {paymentLoading
-                              ? "Checking..."
-                              : "I've Approved — Check Payment"}
-                          </button>
+                          {payingOrderId === order.id &&
+                            paymentMessage && (
+                              <p className="mt-3 text-sm text-red-600">
+                                {paymentMessage}
+                              </p>
+                            )}
                         </div>
                       )}
 
-                      {payingOrderId === order.id && paymentMessage && (
-                        <p className="mt-3 text-sm text-red-600">
-                          {paymentMessage}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ))}
+                    {cancellationRequest?.status === "approved" && (
+                      <p className="mt-4 text-sm font-bold text-green-700">
+                        Your cancellation request was approved.
+                      </p>
+                    )}
+
+                    {cancellationRequest?.status === "rejected" && (
+                      <p className="mt-4 text-sm font-bold text-red-600">
+                        Your cancellation request was rejected.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

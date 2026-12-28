@@ -54,6 +54,16 @@ type Review = {
   created_at: string;
 };
 
+type CancellationRequest = {
+  id: number;
+  order_id: number;
+  user_id: string;
+  reason: string;
+  status: string;
+  admin_note: string | null;
+  created_at: string;
+};
+
 export default function AdminPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -91,6 +101,14 @@ export default function AdminPage() {
     useState<number | null>(null);
   const [reviewProductNames, setReviewProductNames] =
     useState<Record<number, string>>({});
+
+  const [cancellationRequests, setCancellationRequests] =
+    useState<CancellationRequest[]>([]);
+  const [cancellationLoading, setCancellationLoading] = useState(false);
+  const [cancellationMessage, setCancellationMessage] = useState("");
+  const [reviewingRequestId, setReviewingRequestId] =
+    useState<number | null>(null);
+  const [adminNotes, setAdminNotes] = useState<Record<number, string>>({});
 
   useEffect(() => {
     const urls = images.map((file) => URL.createObjectURL(file));
@@ -130,6 +148,7 @@ export default function AdminPage() {
       loadOrders();
       loadProducts();
       loadReviews();
+      loadCancellationRequests();
     }
   }, [loggedIn]);
 
@@ -232,6 +251,68 @@ export default function AdminPage() {
     }
 
     setOrdersLoading(false);
+  }
+
+  async function loadCancellationRequests() {
+    setCancellationLoading(true);
+    setCancellationMessage("");
+
+    const { data, error } = await supabase
+      .from("order_cancellation_requests")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setCancellationMessage(error.message);
+    } else {
+      setCancellationRequests(
+        (data || []) as CancellationRequest[]
+      );
+    }
+
+    setCancellationLoading(false);
+  }
+
+  async function reviewCancellationRequest(
+    request: CancellationRequest,
+    decision: "approved" | "rejected"
+  ) {
+    const action = decision === "approved" ? "approve" : "reject";
+
+    const confirmed = window.confirm(
+      `Are you sure you want to ${action} the cancellation request for Order #${request.order_id}?`
+    );
+
+    if (!confirmed) return;
+
+    setReviewingRequestId(request.id);
+    setCancellationMessage("");
+
+    const { error } = await supabase.rpc(
+      "review_order_cancellation",
+      {
+        p_request_id: request.id,
+        p_decision: decision,
+        p_admin_note: adminNotes[request.id]?.trim() || null,
+      }
+    );
+
+    if (error) {
+      setCancellationMessage(
+        `Could not ${action} request: ${error.message}`
+      );
+      setReviewingRequestId(null);
+      return;
+    }
+
+    setCancellationMessage(
+      `Cancellation request for Order #${request.order_id} ${decision} successfully.`
+    );
+
+    await loadCancellationRequests();
+    await loadOrders();
+
+    setReviewingRequestId(null);
   }
 
   async function loadReviews() {
@@ -427,6 +508,7 @@ export default function AdminPage() {
     setProducts([]);
     setReviews([]);
     setReviewProductNames({});
+    setCancellationRequests([]);
 
     setMessage("You have logged out.");
   }
@@ -737,6 +819,140 @@ export default function AdminPage() {
                 </div>
               );
             })}
+          </div>
+        </div>
+
+        {/* CANCELLATION REQUEST MANAGEMENT */}
+        <div className="rounded-xl bg-white p-8 shadow">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h2 className="text-2xl font-bold text-black">
+              Order Cancellation Requests
+            </h2>
+
+            <button
+              onClick={loadCancellationRequests}
+              disabled={cancellationLoading}
+              className="rounded-lg bg-orange-500 px-5 py-3 font-bold text-white disabled:opacity-50"
+            >
+              {cancellationLoading ? "Loading..." : "Refresh Requests"}
+            </button>
+          </div>
+
+          {cancellationMessage && (
+            <p className="my-4 rounded-lg bg-gray-100 p-3 text-sm font-semibold text-black">
+              {cancellationMessage}
+            </p>
+          )}
+
+          {cancellationLoading && (
+            <p className="mt-5 text-black">
+              Loading cancellation requests...
+            </p>
+          )}
+
+          {!cancellationLoading && cancellationRequests.length === 0 && (
+            <p className="mt-5 text-gray-600">
+              No cancellation requests found.
+            </p>
+          )}
+
+          <div className="mt-6 space-y-5">
+            {cancellationRequests.map((request) => (
+              <div
+                key={request.id}
+                className="rounded-xl border border-gray-300 p-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="text-xl font-bold text-black">
+                    Order #{request.order_id}
+                  </h3>
+
+                  <span
+                    className={`rounded-full px-3 py-1 text-sm font-bold ${
+                      request.status === "pending"
+                        ? "bg-yellow-100 text-yellow-800"
+                        : request.status === "approved"
+                          ? "bg-green-100 text-green-800"
+                          : "bg-red-100 text-red-800"
+                    }`}
+                  >
+                    {request.status.toUpperCase()}
+                  </span>
+                </div>
+
+                <div className="mt-4 space-y-2 text-black">
+                  <p>
+                    <strong>Customer ID:</strong> {request.user_id}
+                  </p>
+
+                  <p>
+                    <strong>Reason:</strong>
+                  </p>
+
+                  <p className="whitespace-pre-wrap rounded-lg bg-gray-100 p-3">
+                    {request.reason}
+                  </p>
+
+                  <p className="text-sm text-gray-500">
+                    Submitted:{" "}
+                    {new Date(request.created_at).toLocaleString()}
+                  </p>
+
+                  {request.admin_note && (
+                    <p>
+                      <strong>Admin note:</strong> {request.admin_note}
+                    </p>
+                  )}
+                </div>
+
+                {request.status === "pending" && (
+                  <div className="mt-5 space-y-3">
+                    <label className="block font-semibold text-black">
+                      Note to customer (optional)
+                    </label>
+
+                    <textarea
+                      value={adminNotes[request.id] || ""}
+                      onChange={(e) =>
+                        setAdminNotes((current) => ({
+                          ...current,
+                          [request.id]: e.target.value,
+                        }))
+                      }
+                      placeholder="Enter an optional explanation..."
+                      rows={3}
+                      className="w-full rounded-lg border p-3 text-black"
+                    />
+
+                    <div className="flex flex-wrap gap-3">
+                      <button
+                        onClick={() =>
+                          reviewCancellationRequest(request, "approved")
+                        }
+                        disabled={reviewingRequestId === request.id}
+                        className="rounded-lg bg-green-600 px-5 py-3 font-bold text-white disabled:opacity-50"
+                      >
+                        {reviewingRequestId === request.id
+                          ? "Processing..."
+                          : "Approve Request"}
+                      </button>
+
+                      <button
+                        onClick={() =>
+                          reviewCancellationRequest(request, "rejected")
+                        }
+                        disabled={reviewingRequestId === request.id}
+                        className="rounded-lg bg-red-600 px-5 py-3 font-bold text-white disabled:opacity-50"
+                      >
+                        {reviewingRequestId === request.id
+                          ? "Processing..."
+                          : "Reject Request"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
         </div>
 
