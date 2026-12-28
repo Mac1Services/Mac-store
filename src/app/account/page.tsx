@@ -37,6 +37,7 @@ export default function AccountPage() {
   const [paymentReference, setPaymentReference] = useState("");
   const [paymentMessage, setPaymentMessage] = useState("");
   const [paymentLoading, setPaymentLoading] = useState(false);
+  const [cancellingOrderId, setCancellingOrderId] = useState<number | null>(null);
 
   async function loadAccount() {
     const {
@@ -90,6 +91,8 @@ export default function AccountPage() {
       } else {
         setOrderItems((items || []) as OrderItem[]);
       }
+    } else {
+      setOrderItems([]);
     }
 
     setLoading(false);
@@ -102,6 +105,44 @@ export default function AccountPage() {
   async function handleLogout() {
     await supabase.auth.signOut();
     window.location.href = "/login";
+  }
+
+  async function handleCancelOrder(orderId: number) {
+    const confirmed = window.confirm(
+      "Are you sure you want to cancel this order? This action cannot be undone."
+    );
+
+    if (!confirmed) return;
+
+    setCancellingOrderId(orderId);
+    setMessage("");
+
+    try {
+      const { error } = await supabase.rpc(
+        "cancel_customer_order",
+        {
+          p_order_id: orderId,
+        }
+      );
+
+      if (error) {
+        setMessage(
+          "Could not cancel this order: " + error.message
+        );
+        return;
+      }
+
+      await loadAccount();
+
+      setMessage(
+        `Order #${orderId} has been cancelled successfully.`
+      );
+    } catch (error) {
+      console.error("Cancellation error:", error);
+      setMessage("Something went wrong. Please try again.");
+    } finally {
+      setCancellingOrderId(null);
+    }
   }
 
   async function handleRetryPayment(order: Order) {
@@ -333,6 +374,26 @@ export default function AccountPage() {
                   </div>
 
                   {order.payment_status === "pending" &&
+                    order.order_status === "pending" &&
+                    !order.payment_reference && (
+                      <div className="mt-5 border-t pt-5">
+                        <button
+                          type="button"
+                          onClick={() => handleCancelOrder(order.id)}
+                          disabled={
+                            cancellingOrderId !== null || paymentLoading
+                          }
+                          className="rounded-lg border border-red-600 px-6 py-3 font-bold text-red-600 transition hover:bg-red-600 hover:text-white disabled:opacity-50"
+                        >
+                          {cancellingOrderId === order.id
+                            ? "Cancelling..."
+                            : "Cancel Order"}
+                        </button>
+                      </div>
+                    )}
+
+                  {order.payment_status === "pending" &&
+                    order.order_status === "pending" &&
                     ["momo", "card"].includes(order.payment_method) && (
                     <div className="mt-5 border-t pt-5">
                       <h3 className="font-bold text-black">
